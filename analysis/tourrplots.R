@@ -4,6 +4,7 @@ library(tidyr)
 library(purrr)
 library(svmodt)
 library(tourr)
+library(RColorBrewer)
 
 ### Data
 set.seed(235)
@@ -15,7 +16,12 @@ penguins_split <- rsample::initial_split(data = penguins_orsf, strata = species,
 penguins_train <- training(penguins_split)
 penguins_test <- testing(penguins_split)
 
-
+# Fixed species -> color mapping (subset of Dark2)
+species_colors <- c(
+  "Adelie"    = "#1B9E77",
+  "Chinstrap" = "#D95F02",
+  "Gentoo"    = "#7570B3"
+)
 
 # Generate grid spanning the scaled feature space
 feature_cols <- colnames(penguins_train[, 2:5])
@@ -39,6 +45,7 @@ mass_points <- data.frame(
 
 colnames(mass_points) <- colnames(penguins_test)
 
+
 ####### FEATURE SELECTION #########
 
 
@@ -58,15 +65,14 @@ fit_random <- svm_split(
 preds_random <- predict(fit_random, mass_points)
 preds_random <- as.factor(preds_random)
 
-
 render_gif(
   data = mass_points[, 2:5],
   tour_path = planned_tour(tour_path),
   rescale = TRUE, frames = 200,
   display = display_xy(
-    col = preds_random,
+    col = species_colors[as.character(preds_random)],
     center = FALSE,
-    half_range = 2.5
+    half_range = 2.5,
   ),
   gif_file = "figures/tour-random.gif"
 )
@@ -89,7 +95,7 @@ render_gif(
   tour_path = planned_tour(tour_path),
   rescale = TRUE, frames = 200,
   display = display_xy(
-    col = preds_mutual,
+    col = species_colors[as.character(preds_mutual)],
     center = FALSE,
     half_range = 2.5
   ),
@@ -115,7 +121,7 @@ render_gif(
   tour_path = planned_tour(tour_path),
   rescale = TRUE, frames = 200,
   display = display_xy(
-    col = preds_corr,
+    col = species_colors[as.character(preds_corr)],
     center = FALSE,
     half_range = 2.5
   ),
@@ -142,7 +148,7 @@ render_gif(
   tour_path = planned_tour(tour_path),
   rescale = TRUE, frames = 200,
   display = display_xy(
-    col = preds_none,
+    col = species_colors[as.character(preds_none)],
     center = FALSE,
     half_range = 2.5
   ),
@@ -167,7 +173,7 @@ render_gif(
   tour_path = planned_tour(tour_path),
   rescale = TRUE, frames = 200,
   display = display_xy(
-    col = preds_balanced,
+    col = species_colors[as.character(preds_balanced)],
     center = FALSE,
     half_range = 2.5
   ),
@@ -196,7 +202,7 @@ render_gif(
   tour_path = planned_tour(tour_path),
   rescale = TRUE, frames = 200,
   display = display_xy(
-    col = preds_custom,
+    col = species_colors[as.character(preds_custom)],
     center = FALSE,
     half_range = 2.5
   ),
@@ -223,7 +229,7 @@ render_gif(
   tour_path = planned_tour(tour_path),
   rescale = TRUE, frames = 200,
   display = display_xy(
-    col = preds_constant,
+    col = species_colors[as.character(preds_constant)],
     center = FALSE,
     half_range = 2.5
   ),
@@ -250,7 +256,7 @@ render_gif(
   tour_path = planned_tour(tour_path),
   rescale = TRUE, frames = 200,
   display = display_xy(
-    col = preds_decrease,
+    col = species_colors[as.character(preds_decrease)],
     center = FALSE,
     half_range = 2.5
   ),
@@ -277,7 +283,7 @@ render_gif(
   tour_path = planned_tour(tour_path),
   rescale = TRUE, frames = 200,
   display = display_xy(
-    col = preds_max_random,
+    col = species_colors[as.character(preds_max_random)],
     center = FALSE,
     half_range = 2.5
   ),
@@ -286,7 +292,7 @@ render_gif(
 
 
 
-####### MAX FEATURE SELECTION #########
+####### FEATURE PENALTY #########
 
 ## No Penalty
 fit_no_penalty <- svm_split(
@@ -307,7 +313,7 @@ render_gif(
   tour_path = planned_tour(tour_path),
   rescale = TRUE, frames = 200,
   display = display_xy(
-    col = preds_no_penalty,
+    col = species_colors[as.character(preds_no_penalty)],
     center = FALSE,
     half_range = 2.5
   ),
@@ -334,7 +340,7 @@ render_gif(
   tour_path = planned_tour(tour_path),
   rescale = TRUE, frames = 200,
   display = display_xy(
-    col = preds_low_penalty,
+    col = species_colors[as.character(preds_low_penalty)],
     center = FALSE,
     half_range = 2.5
   ),
@@ -361,7 +367,7 @@ render_gif(
   tour_path = planned_tour(tour_path),
   rescale = TRUE, frames = 200,
   display = display_xy(
-    col = preds_medium_penalty,
+    col = species_colors[as.character(preds_medium_penalty)],
     center = FALSE,
     half_range = 2.5
   ),
@@ -389,7 +395,7 @@ render_gif(
   tour_path = planned_tour(tour_path),
   rescale = TRUE, frames = 200,
   display = display_xy(
-    col = preds_high_penalty,
+    col = species_colors[as.character(preds_high_penalty)],
     center = FALSE,
     half_range = 2.5
   ),

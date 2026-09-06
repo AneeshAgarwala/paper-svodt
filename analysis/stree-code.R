@@ -1,3 +1,20 @@
+gini <- function(y) {
+  if (length(y) == 0) {
+    return(0)
+  }
+  p <- table(y) / length(y)
+  return(1 - sum(p^2))
+}
+
+entropy <- function(y) {
+  if (length(y) == 0) {
+    return(0)
+  }
+  p <- table(y) / length(y)
+  p <- p[p > 0] # Remove zero probabilities to avoid log(0)
+  return(-sum(p * log2(p)))
+}
+
 select_best_ovr_split <- function(impurities_list, tie_break = "first") {
   # Extract impurities
   impurities <- sapply(impurities_list, function(x) {
@@ -155,7 +172,7 @@ get_consistent_class_order <- function(y, sort_method = "natural") {
   )
 }
 
-stree_leaf_node <- function(y, n, all_classes) {
+leaf_node <- function(y, n, all_classes) {
   # Compute class probabilities
   class_table <- table(factor(y, levels = all_classes))
   class_probs <- prop.table(class_table)

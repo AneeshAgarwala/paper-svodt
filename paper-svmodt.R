@@ -23,6 +23,37 @@ library(gridExtra)
 library(ggpubr)
 
 
+### Latex & HTML Algorithm Setup for Rendering
+alg_counter <- 0
+new_alg_num <- function() { alg_counter <<- alg_counter + 1; alg_counter }
+
+render_algorithm_tex <- function(num, body) {
+  if (!knitr::is_latex_output()) return(invisible(NULL))
+  cat(sprintf("\\setcounter{algocf}{%d}\n%s", num - 1, body))
+}
+
+render_algorithm_html <- function(num, html_id, body, line_number = TRUE) {
+  if (!knitr::is_html_output()) return(invisible(NULL))
+  cat(sprintf(r"(<pre id="%s">%s</pre>
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+  pseudocode.renderElement(document.getElementById("%s"),
+                            { captionCount: %d, lineNumber: %s });
+});
+</script>)", html_id, body, html_id, num - 1, tolower(as.character(line_number))))
+}
+
+# format-aware clickable in-text reference
+alg_ref <- function(num, tex_label, html_id) {
+  knitr::asis_output(
+    if (knitr::is_latex_output())
+      sprintf("\\hyperref[%s]{Algorithm~\\ref{%s}}", tex_label, tex_label)
+    else
+      sprintf('<a href="#%s">Algorithm %d</a>', html_id, num)
+  )
+}
+
+
 ## ----palmer-penguins-introduction-split, fig.align='center', results='asis', fig.cap="Comparison of axis-parallel and axis-oblique decision boundaries on the Palmerpenguins dataset using bill length (mm) and flipper length (mm) as predictor variables.", fig.subcap=c('axis-parallel split', 'axis-oblique split'), out.width = '80%', cache=TRUE----
 penguins_orsf <- penguins |> drop_na()
 
@@ -43,7 +74,7 @@ plot_decision_surface <- function(predictions,
     arrange(desc(value)) %>%
     slice(1)
 
-  cols <- c("darkorange", "purple", "cyan4")
+  cols <- c("#1B9E77", "#D95F02", "#7570B3")
 
   ggplot(class_preds, aes(bill_length_mm, flipper_length_mm)) +
     geom_tile(aes(fill = name), alpha = 0.25) +
@@ -122,8 +153,123 @@ plots <- map(preds, plot_decision_surface, grid = grid)
 ggarrange(plots[[1]], plots[[2]], ncol = 2, common.legend = TRUE, legend = "right")
 
 
-## ----alg-streer-html, echo=FALSE, results='asis', eval=knitr::is_html_output(), fig.cap='STreeR: Multi-class OVR SVM-based oblique decision tree', out.width='120%'----
-# knitr::include_graphics("figures/algo-1.png")
+## -----------------------------------------------------------------------------
+alg_stree <- new_alg_num()
+
+
+## ----alg-streer-num-----------------------------------------------------------
+alg_streer <- new_alg_num()
+
+
+## ----alg-streer-tex, echo=FALSE, results='asis', eval=knitr::is_latex_output()----
+render_algorithm_tex(alg_streer, r"(
+\begin{algorithm}[H]
+\caption{STreeR: Multi-class OVR SVM-based oblique decision tree}
+\label{alg:streer}
+\KwIn{$\mathcal{D}' = \{({x}_i, y_i)\}_{i=1}^{l'}$: Training Data, $d$: current depth, $d_{\max}$: maximum depth, $n_{\min}$: minimum samples, $\text{kernel}$: SVM kernel, $\text{measure}_I$: impurity measure, $\text{cost}$: SVM regularization cost, $\mathcal{C}$: set of all possible class labels}
+\KwOut{$tree$: leaf node or internal split node with children $STreeR(\mathcal{D}^{'+})$, $STreeR(\mathcal{D}^{'-})$}
+\SetKwFunction{FMain}{STreeR}
+\SetKwFunction{FFit}{FitBinarySVM}
+\SetKwProg{Fn}{function}{:}{end function}
+\Fn{\FMain{$\mathcal{D}', d, d_{\max}, n_{\min}, \text{kernel}, \text{measure}_I, \text{cost}, \mathcal{C}$}}{
+    $l' \gets |\mathcal{D}'|$\newline
+    $\mathcal{Y} \gets \{y_i\}_{i=1}^{l'}$\newline
+    \If{$\text{any\_NA}(\mathcal{D}')$}{
+        \Return $create\_leaf\_node(mode(\mathcal{Y}), l', \mathcal{C})$\hfill \tcp{Missing values present}
+    }
+    \If{$d > d_{\max}$ \textbf{or} $|\text{unique}(\mathcal{Y})| = 1$ \textbf{or} $l' < n_{\min}$}{
+        \Return $create\_leaf\_node(mode(\mathcal{Y}), l', \mathcal{C})$\hfill \tcp{Leaf node}
+    }
+    $k' \leftarrow num\_different\_labels(\mathcal{Y})$\newline
+    $\mathcal{Y}' \leftarrow \{y'_1, \ldots, y'_{k'}\}$\hfill \tcp{labels present at this node (ordered)}
+    \eIf{$k' = 2$}{
+        $(model, \mathcal{I}_L, \mathcal{I}_R) \gets$ \FFit{$\mathcal{D}', \mathcal{Y}, \text{kernel}, \text{cost}$}\newline
+        \If{$model = \text{null}$ \textbf{or} $|\mathcal{I}_L| = 0$ \textbf{or} $|\mathcal{I}_R| = 0$}{
+            \Return $create\_leaf\_node(mode(\mathcal{Y}), l', \mathcal{C})$
+        }
+    }{
+        $n_{models} \leftarrow k'$\hfill \tcp{OvR}
+        $I_{\text{best}} \gets +\infty$,\quad $model \gets \text{null}$,\quad $c_{\text{split}} \gets \text{null}$\newline
+        \For{$j = 1$ \KwTo $n_{models}$}{
+            $c_j \gets \mathcal{Y}'_j$\newline
+            $\mathcal{Y}_{\text{binary}} \gets +$ if $y_i = c_j$ else $-$\hfill \tcp{OvR}
+            $(model_j, \mathcal{I}_L^j, \mathcal{I}_R^j) \gets$ \FFit{$\mathcal{D}', \mathcal{Y}_{\text{binary}}, \text{kernel}, \text{cost}$}\newline
+            \If{$model_j = \text{null}$ \textbf{or} $|\mathcal{I}_L^j| = 0$ \textbf{or} $|\mathcal{I}_R^j| = 0$}{
+                \textbf{continue}\hfill \tcp{Invalid candidate, excluded from selection}
+            }
+            $I_j \gets \frac{|\mathcal{I}_L^j|}{l'} \cdot measure_I(\mathcal{Y}[\mathcal{I}_L^j]) + \frac{|\mathcal{I}_R^j|}{l'} \cdot measure_I(\mathcal{Y}[\mathcal{I}_R^j])$\newline
+            \If{$I_j < I_{\text{best}}$}{
+                $I_{\text{best}} \gets I_j$,\quad $model \gets model_j$,\quad $\mathcal{I}_L \gets \mathcal{I}_L^j$,\quad $\mathcal{I}_R \gets \mathcal{I}_R^j$,\quad $c_{\text{split}} \gets c_j$
+            }
+        }
+        \If{$model = \text{null}$}{
+            \Return $create\_leaf\_node(mode(\mathcal{Y}), l', \mathcal{C})$\hfill \tcp{No valid split found}
+        }
+    }
+    \If{$|\mathcal{I}_L| < n_{\min}$ \textbf{or} $|\mathcal{I}_R| < n_{\min}$}{
+        \Return $create\_leaf\_node(mode(\mathcal{Y}), l', \mathcal{C})$\hfill \tcp{Children too small; no gain threshold is applied}
+    }
+    $node \leftarrow create\_node(model, c_{\text{split}})$\newline
+    $node.left \leftarrow \FMain(\mathcal{D}'[\mathcal{I}_L], d+1, d_{\max}, n_{\min}, \text{kernel}, \text{measure}_I, \text{cost}, \text{tie}, \mathcal{C})$\newline
+    $node.right \leftarrow \FMain(\mathcal{D}'[\mathcal{I}_R], d+1, d_{\max}, n_{\min}, \text{kernel}, \text{measure}_I, \text{cost}, \text{tie}, \mathcal{C})$\newline
+    \Return $node$\newline
+}
+\end{algorithm})")
+
+
+## ----alg-streer-html, echo=FALSE, results='asis', eval=knitr::is_html_output()----
+# render_algorithm_html(alg_streer, "alg-streer-html", r"(
+# \begin{algorithm}
+# \caption{STreeR: Multi-class OVR SVM-based oblique decision tree}
+# \begin{algorithmic}
+# \REQUIRE $\mathcal{D}' = \{(\vec{x}_i, y_i)\}_{i=1}^{l'}$: Training Data, $d$: current depth, $d_{\max}$: maximum depth, $n_{\min}$: minimum samples, $\text{kernel}$: SVM kernel, $\text{measure}_I$: impurity measure, $\text{cost}$: SVM regularization cost, $\mathcal{C}$: set of all possible class labels
+# \ENSURE $tree$: leaf node or internal split node with children $STreeR(\mathcal{D}'^{+})$, $STreeR(\mathcal{D}'^{-})$
+# \PROCEDURE{STreeR}{$\mathcal{D}', d, d_{\max}, n_{\min}, \text{kernel}, \text{measure}_I, \text{cost}, \mathcal{C}$}
+#   \STATE $l' \gets |\mathcal{D}'|$
+#   \STATE $\mathcal{Y} \gets \{y_i\}_{i=1}^{l'}$
+#   \IF{$\text{any\_NA}(\mathcal{D}')$}
+#     \RETURN $create\_leaf\_node(mode(\mathcal{Y}), l', \mathcal{C})$ \COMMENT{Missing values present}
+#   \ENDIF
+#   \IF{$d > d_{\max}$ \textbf{or} $|\text{unique}(\mathcal{Y})| = 1$ \textbf{or} $l' < n_{\min}$}
+#     \RETURN $create\_leaf\_node(mode(\mathcal{Y}), l', \mathcal{C})$ \COMMENT{Leaf node}
+#   \ENDIF
+#   \STATE $k' \gets num\_different\_labels(\mathcal{Y})$
+#   \STATE $\mathcal{Y}' \gets \{y'_1,\ldots,y'_{k'}\}$ \COMMENT{labels present at this node (ordered)}
+#   \IF{$k' = 2$}
+#     \STATE $(model, \mathcal{I}_L, \mathcal{I}_R) \gets$ \CALL{FitBinarySVM}{$\mathcal{D}', \mathcal{Y}, \text{kernel}, \text{cost}$}
+#     \IF{$model = \text{null}$ \textbf{or} $|\mathcal{I}_L| = 0$ \textbf{or} $|\mathcal{I}_R| = 0$}
+#       \RETURN $create\_leaf\_node(mode(\mathcal{Y}), l', \mathcal{C})$
+#     \ENDIF
+#   \ELSE
+#     \STATE $n_{models} \gets k'$ \COMMENT{OvR}
+#     \STATE $I_{\text{best}} \gets +\infty$, $model \gets \text{null}$, $c_{\text{split}} \gets \text{null}$
+#     \FOR{$j = 1$ to $n_{models}$}
+#       \STATE $c_j \gets \mathcal{Y}'_j$
+#       \STATE $\mathcal{Y}_{\text{binary}}[i] \gets +1$ if $y_i = c_j$, otherwise $-1$ \COMMENT{OvR}
+#       \STATE $(model_j, \mathcal{I}_L^j, \mathcal{I}_R^j) \gets$ \CALL{FitBinarySVM}{$\mathcal{D}', \mathcal{Y}_{\text{binary}}, \text{kernel}, \text{cost}$}
+#       \IF{$model_j = \text{null}$ \textbf{or} $|\mathcal{I}_L^j| = 0$ \textbf{or} $|\mathcal{I}_R^j| = 0$}
+#         \STATE \textbf{continue} \COMMENT{Invalid candidate, excluded from selection}
+#       \ENDIF
+#       \STATE $I_j \gets \frac{|\mathcal{I}_L^j|}{l'} \cdot measure_I(\mathcal{Y}[\mathcal{I}_L^j]) + \frac{|\mathcal{I}_R^j|}{l'} \cdot measure_I(\mathcal{Y}[\mathcal{I}_R^j])$
+#       \IF{$I_j < I_{\text{best}}$}
+#         \STATE $I_{\text{best}} \gets I_j$, $model \gets model_j$, $\mathcal{I}_L \gets \mathcal{I}_L^j$, $\mathcal{I}_R \gets \mathcal{I}_R^j$, $c_{\text{split}} \gets c_j$
+#       \ENDIF
+#     \ENDFOR
+#     \IF{$model = \text{null}$}
+#       \RETURN $create\_leaf\_node(mode(\mathcal{Y}), l', \mathcal{C})$ \COMMENT{No valid split found}
+#     \ENDIF
+#   \ENDIF
+#   \IF{$|\mathcal{I}_L| < n_{\min}$ \textbf{or} $|\mathcal{I}_R| < n_{\min}$}
+#     \RETURN $create\_leaf\_node(mode(\mathcal{Y}), l', \mathcal{C})$ \COMMENT{Children too small; no gain threshold is applied}
+#   \ENDIF
+#   \STATE $node \gets create\_node(model, c_{\text{split}})$
+#   \STATE $node.left \gets$ \CALL{STreeR}{$\mathcal{D}'[\mathcal{I}_L], d+1, d_{\max}, n_{\min}, \text{kernel}, \text{measure}_I, \text{cost}, \text{tie}, \mathcal{C}$}
+#   \STATE $node.right \gets$ \CALL{STreeR}{$\mathcal{D}'[\mathcal{I}_R], d+1, d_{\max}, n_{\min}, \text{kernel}, \text{measure}_I, \text{cost}, \text{tie}, \mathcal{C}$}
+#   \RETURN $node$
+# \ENDPROCEDURE
+# \end{algorithmic}
+# \end{algorithm})"
+# )
 
 
 ## ----table-benchmark-streer-latex, eval= knitr::is_latex_output()-------------
@@ -261,15 +407,241 @@ tbl_bold |>
 
 
 ## -----------------------------------------------------------------------------
+alg_svmodt <- new_alg_num()
+
+
+## -----------------------------------------------------------------------------
 source(file = "analysis/plot-surface.R")
 
 
-## ----alg-binary-split-html, echo=FALSE, results='asis', eval=knitr::is_html_output(), fig.cap='Binary Classification Split', out.width='120%'----
-# knitr::include_graphics("figures/algo-2.png")
+## -----------------------------------------------------------------------------
+alg_binary_split <- new_alg_num()
 
 
-## ----alg-multi-split-html, echo=FALSE, results='asis', eval=knitr::is_html_output(), fig.cap='Multiclass One-vs-Rest Split', out.width='120%'----
-# knitr::include_graphics("figures/algo-3.png")
+## ----alg-binary-split-tex, echo=FALSE, results='asis', eval=knitr::is_latex_output()----
+render_algorithm_tex(alg_binary_split, r"(
+\begin{algorithm}[H]
+\caption{Binary Classification Split}
+\label{alg:binary-split}
+\KwIn{$\mathbf{X}_{\text{scaled}}$: scaled features, $\mathcal{Y}$: labels, $\text{strat}_w$: class weighting strategy, $w_{\text{custom}}$: optional custom class weights}
+\KwOut{$(\text{model}, \mathcal{I}_L, \mathcal{I}_R)$: SVM model, left indices, right indices}
+\SetKwFunction{FBinary}{BinarySplit}
+\SetKwProg{Fn}{function}{:}{end function}
+\Fn{\FBinary{$\mathbf{X}_{\text{scaled}}, \mathcal{Y}, \text{strat}_w, w_{\text{custom}}$}}{
+    $w_c \gets \text{calculate\_class\_weights}(\mathcal{Y}, \text{strat}_w, w_{\text{custom}})$ \newline
+    $\text{model} \gets \text{fit\_linear\_SVM}(\mathbf{X}_{\text{scaled}}, \mathcal{Y}, w_c)$
+    \If{$\text{model} = \text{null}$}{
+        \Return $(\text{null}, \emptyset, \emptyset)$
+    }
+    $\mathbf{f} \gets \text{model.decision\_values}(\mathbf{X}_{\text{scaled}})$ \newline
+    $\mathcal{I}_L \gets \{i : f_i > 0\}$, \quad $\mathcal{I}_R \gets \{i : f_i \le 0\}$
+    \Return $(\text{model}, \mathcal{I}_L, \mathcal{I}_R)$
+}
+\end{algorithm})")
+
+
+## ----alg-binary-split-html, echo=FALSE, results='asis', eval=knitr::is_html_output()----
+# render_algorithm_html(
+#   alg_binary_split,
+#   "alg-binary-split-html",
+#   r"(
+# \begin{algorithm}
+# \caption{Binary Classification Split}
+# \begin{algorithmic}
+# 
+# \REQUIRE $\mathbf{X}_{\text{scaled}}$: scaled features,
+# $\mathcal{Y}$: labels,
+# $\text{strat}_w$: class weighting strategy,
+# $w_{\text{custom}}$: optional custom class weights
+# 
+# \ENSURE $(\text{model}, \mathcal{I}_L, \mathcal{I}_R)$:
+# SVM model, left indices, right indices
+# 
+# \PROCEDURE{BinarySplit}{$\mathbf{X}_{\text{scaled}}, \mathcal{Y}, \text{strat}_w, w_{\text{custom}}$}
+# 
+#   \STATE $w_c \gets \text{calculate\_class\_weights}(\mathcal{Y}, \text{strat}_w, w_{\text{custom}})$
+# 
+#   \STATE $\text{model} \gets \text{fit\_linear\_SVM}(\mathbf{X}_{\text{scaled}}, \mathcal{Y}, w_c)$
+# 
+#   \IF{$\text{model} = \text{null}$}
+#     \RETURN $(\text{null}, \emptyset, \emptyset)$
+#   \ENDIF
+# 
+#   \STATE $\mathbf{f} \gets \text{model.decision\_values}(\mathbf{X}_{\text{scaled}})$
+# 
+#   \STATE $\mathcal{I}_L \gets \{i : f_i > 0\}, \quad
+#   \mathcal{I}_R \gets \{i : f_i \leq 0\}$
+# 
+#   \RETURN $(\text{model}, \mathcal{I}_L, \mathcal{I}_R)$
+# 
+# \ENDPROCEDURE
+# 
+# \end{algorithmic}
+# \end{algorithm}
+# )"
+# )
+
+
+## -----------------------------------------------------------------------------
+alg_multiclass_split <- new_alg_num()
+
+
+## ----alg-multiclass-split-tex, echo=FALSE, results='asis', eval=knitr::is_latex_output()----
+render_algorithm_tex(alg_multiclass_split, r"(
+\begin{algorithm}[H]
+\caption{Multiclass One-vs-Rest Split}
+\label{alg:multiclass-split}
+\KwIn{$\mathbf{X}_{\text{scaled}}$: scaled features, $\mathcal{Y}$: labels, $\text{strat}_w$: class weighting strategy, $w_{\text{custom}}$: optional custom class weights, $I_{p}$: parent impurity, $\text{measure}_I$: impurity measure, $\tau_I$: minimum information gain, $n$: number of samples}
+\KwOut{$(\text{best\_model}, \mathcal{I}_L, \mathcal{I}_R, c_{\text{split}})$: best SVM model, left indices, right indices, split class}
+\SetKwFunction{FMulti}{MulticlassSplit}
+\SetKwProg{Fn}{function}{:}{end function}
+\Fn{\FMulti{$\mathbf{X}_{\text{scaled}}, \mathcal{Y}, \text{strat}_w, w_{\text{custom}}, I_{p}, \text{measure}_I, \tau_I, n$}}{
+    $k \gets |\text{unique}(\mathcal{Y})|$ \newline
+    $n_{\text{models}} \gets k$ \newline
+    $I_{\text{best}} \gets +\infty$,\quad $\text{best\_model} \gets \text{null}$,\quad $c_{\text{split}} \gets \text{null}$ \newline
+    \For{$j = 1$ \KwTo $n_{\text{models}}$}{
+        $c_j \gets \text{unique}(\mathcal{Y})[j]$\hfill \tcp{Target class for OvR}
+        $\mathcal{Y}_{\text{binary}} \gets \begin{cases} 
+            + & \text{if } y_i = c_j \\
+            - & \text{otherwise}
+        \end{cases}$ \newline
+        $w_c \gets \text{calculate\_class\_weights}(\mathcal{Y}_{\text{binary}}, \text{strat}_w, w_{\text{custom}})$
+        $\text{model}_j \gets \text{fit\_linear\_SVM}(\mathbf{X}_{\text{scaled}}, \mathcal{Y}_{\text{binary}}, w_c)$ \newline
+        \If{$\text{model}_j = \text{null}$}{
+            \textbf{continue}\hfill \tcp{SVM fitting failed}
+        }
+        $\mathbf{f}_j \gets \text{model}_j.\text{decision\_values}(\mathbf{X}_{\text{scaled}})$ \newline
+        $\mathcal{I}_L^j \gets \{i : f_{j,i} > 0\}$, \quad $\mathcal{I}_R^j \gets \{i : f_{j,i} \le 0\}$ \newline
+        \If{$|\mathcal{I}_L^j| = 0$ \textbf{or} $|\mathcal{I}_R^j| = 0$}{
+            \textbf{continue}\hfill \tcp{Skip degenerate split}
+        }
+        $I_L^j \gets I(\mathcal{Y}[\mathcal{I}_L^j], \text{measure}_I)$\newline
+        $I_R^j \gets I(\mathcal{Y}[\mathcal{I}_R^j], \text{measure}_I)$\newline
+        $I_j \gets \frac{|\mathcal{I}_L^j|}{n} \cdot I_L^j + \frac{|\mathcal{I}_R^j|}{n} \cdot I_R^j$\newline
+        $IG_j \gets I_{p} - I_j$
+        \If{$IG_j < \tau_I$}{
+            \textbf{continue}\hfill \tcp{Insufficient information gain}
+        }
+        \If{$I_j < I_{\text{best}}$}{
+            $I_{\text{best}} \gets I_j$,\quad $\text{best\_model} \gets \text{model}_j$,\quad $\mathcal{I}_L \gets \mathcal{I}_L^j$,\quad $\mathcal{I}_R \gets \mathcal{I}_R^j$,\quad $c_{\text{split}} \gets c_j$
+        }
+    }
+    \If{$\text{best\_model} = \text{null}$}{
+        \Return $(\text{null}, \emptyset, \emptyset, \text{null})$
+    }
+    \Return $(\text{best\_model}, \mathcal{I}_L, \mathcal{I}_R, c_{\text{split}})$
+}
+\end{algorithm})")
+
+
+## ----alg-multiclass-split-html, echo=FALSE, results='asis', eval=knitr::is_html_output()----
+# render_algorithm_html(
+#   alg_multiclass_split,
+#   "alg-multiclass-split-html",
+#   r"(
+# \begin{algorithm}
+# \caption{Multiclass One-vs-Rest Split}
+# \begin{algorithmic}
+# 
+# \REQUIRE $\mathbf{X}_{\text{scaled}}$: scaled features,
+# $\mathcal{Y}$: labels,
+# $\text{strat}_w$: class weighting strategy,
+# $w_{\text{custom}}$: optional custom class weights,
+# $I_{p}$: parent impurity,
+# $\text{measure}_I$: impurity measure,
+# $\tau_I$: minimum information gain,
+# $n$: number of samples
+# 
+# \ENSURE $(\text{best\_model}, \mathcal{I}_L, \mathcal{I}_R, c_{\text{split}})$:
+# best SVM model, left indices, right indices, split class
+# 
+# \PROCEDURE{MulticlassSplit}{
+# $\mathbf{X}_{\text{scaled}}, \mathcal{Y}, \text{strat}_w, w_{\text{custom}},
+# I_{p}, \text{measure}_I, \tau_I, n$}
+# 
+#   \STATE $k \gets |\text{unique}(\mathcal{Y})|$
+# 
+#   \STATE $n_{\text{models}} \gets k$
+# 
+#   \STATE $I_{\text{best}} \gets +\infty$, $\text{best\_model} \gets \text{null}$, $c_{\text{split}} \gets \text{null}$
+# 
+#   \FOR{$j = 1$ to $n_{\text{models}}$}
+# 
+#     \STATE $c_j \gets \text{unique}(\mathcal{Y})[j]$
+#     \COMMENT{Target class for OvR}
+# 
+#     \STATE $\mathcal{Y}_{\text{binary}}[i] \gets +1$
+#     if $y_i = c_j$, otherwise $-1$
+# 
+#     \STATE $w_c \gets
+#     \text{calculate\_class\_weights}
+#     (\mathcal{Y}_{\text{binary}}, \text{strat}_w, w_{\text{custom}})$
+# 
+#     \STATE $\text{model}_j \gets
+#     \text{fit\_linear\_SVM}
+#     (\mathbf{X}_{\text{scaled}}, \mathcal{Y}_{\text{binary}}, w_c)$
+# 
+#     \IF{$\text{model}_j = \text{null}$}
+#       \STATE \textbf{continue}
+#       \COMMENT{SVM fitting failed}
+#     \ENDIF
+# 
+#     \STATE $\mathbf{f}_j \gets
+#     \text{model}_j.\text{decision\_values}
+#     (\mathbf{X}_{\text{scaled}})$
+# 
+#     \STATE $\mathcal{I}_L^j \gets
+#     \{i : f_{j,i} > 0\}, \quad
+#     \mathcal{I}_R^j \gets
+#     \{i : f_{j,i} \leq 0\}$
+# 
+#     \IF{$|\mathcal{I}_L^j| = 0
+#     \lor |\mathcal{I}_R^j| = 0$}
+#       \STATE \textbf{continue}
+#       \COMMENT{Skip degenerate split}
+#     \ENDIF
+# 
+#     \STATE $I_L^j \gets
+#     I(\mathcal{Y}[\mathcal{I}_L^j], \text{measure}_I)$
+# 
+#     \STATE $I_R^j \gets
+#     I(\mathcal{Y}[\mathcal{I}_R^j], \text{measure}_I)$
+# 
+#     \STATE $I_j \gets
+#     \frac{|\mathcal{I}_L^j|}{n} \cdot I_L^j
+#     + \frac{|\mathcal{I}_R^j|}{n} \cdot I_R^j$
+# 
+#     \STATE $IG_j \gets
+#     I_{p} - I_j$
+# 
+#     \IF{$IG_j < \tau_I$}
+#       \STATE \textbf{continue}
+#       \COMMENT{Insufficient information gain}
+#     \ENDIF
+# 
+#     \IF{$I_j < I_{\text{best}}$}
+#       \STATE $I_{\text{best}} \gets I_j$, $\text{best\_model} \gets \text{model}_j$,
+#       $\mathcal{I}_L \gets \mathcal{I}_L^j$, $\mathcal{I}_R \gets \mathcal{I}_R^j$,
+#       $c_{\text{split}} \gets c_j$
+#     \ENDIF
+# 
+#   \ENDFOR
+# 
+#   \IF{$\text{best\_model} = \text{null}$}
+#     \RETURN $(\text{null}, \emptyset, \emptyset, \text{null})$
+#   \ENDIF
+# 
+#   \RETURN $(\text{best\_model},
+#   \mathcal{I}_L,
+#   \mathcal{I}_R,
+#   c_{\text{split}})$
+# 
+# \ENDPROCEDURE
+# 
+# \end{algorithmic}
+# \end{algorithm}
+# )"
+# )
 
 
 ## ----palmer-penguins-max-feature-selection-latex, eval=knitr::is_latex_output(), fig.align='center', results='asis', fig.cap="Comparison of constant, decreasing, and random maximum feature selection strategies using SVMODT on the Palmer Penguins dataset.", fig.subcap=c('constant', 'decrease', 'random'), fig.width = 6----
@@ -321,6 +693,15 @@ ggarrange(plot1, plot2, plot3, nrow = 1, common.legend = TRUE, legend = "right")
 # knitr::include_graphics(path = "figures/tour-constant.gif")
 # knitr::include_graphics(path = "figures/tour-decrease.gif")
 # knitr::include_graphics(path = "figures/tour-random-maxfeat.gif")
+# 
+# cat('
+# <div style="text-align:center; margin-top:0.5em; font-size:0.75em;">
+#   <span style="vertical-align:middle; font-weight:bold; margin-right:6px;">Species:</span>
+#   <span style="display:inline-block;width:10px;height:10px;background-color:#1B9E77;margin-right:4px;border-radius:2px;vertical-align:middle;"></span><span style="vertical-align:middle;">Adelie</span>
+#   <span style="display:inline-block;width:10px;height:10px;background-color:#D95F02;margin:0 4px 0 14px;border-radius:2px;vertical-align:middle;"></span><span style="vertical-align:middle;">Chinstrap</span>
+#   <span style="display:inline-block;width:10px;height:10px;background-color:#7570B3;margin:0 4px 0 14px;border-radius:2px;vertical-align:middle;"></span><span style="vertical-align:middle;">Gentoo</span>
+# </div>
+# ')
 
 
 ## ----svmodt-max-features-accuracy-score-table---------------------------------
@@ -451,6 +832,15 @@ ggarrange(plot1, plot2, plot3, nrow = 1, common.legend = TRUE, legend = "right")
 # knitr::include_graphics(path = "figures/tour-random.gif")
 # knitr::include_graphics(path = "figures/tour-mutual.gif")
 # knitr::include_graphics(path = "figures/tour-corr.gif")
+# 
+# cat('
+# <div style="text-align:center; margin-top:0.5em; font-size:0.75em;">
+#   <span style="vertical-align:middle; font-weight:bold; margin-right:6px;">Species:</span>
+#   <span style="display:inline-block;width:10px;height:10px;background-color:#1B9E77;margin-right:4px;border-radius:2px;vertical-align:middle;"></span><span style="vertical-align:middle;">Adelie</span>
+#   <span style="display:inline-block;width:10px;height:10px;background-color:#D95F02;margin:0 4px 0 14px;border-radius:2px;vertical-align:middle;"></span><span style="vertical-align:middle;">Chinstrap</span>
+#   <span style="display:inline-block;width:10px;height:10px;background-color:#7570B3;margin:0 4px 0 14px;border-radius:2px;vertical-align:middle;"></span><span style="vertical-align:middle;">Gentoo</span>
+# </div>
+# ')
 
 
 ## ----svmodt-feature-selection-table-setup-------------------------------------
@@ -534,7 +924,7 @@ tbl_feature_bold |>
 #   )
 
 
-## ----wine-feature-penalty, fig.align='center', results='asis', fig.cap="Comparison of Low, Medium and High penalty on repeated features by SVMODT on Wine dataset.", fig.subcap=c('No Penalty', 'Low (0.2)', 'Medium (0.5)', 'High (0.8)'), out.width = '30%', fig.pos='h'----
+## ----wine-feature-penalty, fig.align='center', results='asis', fig.cap="Comparison of Low, Medium and High penalty on repeated features by SVMODT on Wine dataset.", fig.subcap=c('Low (0.2)', 'Medium (0.5)', 'High (0.8)'), out.width = '30%', fig.pos='h'----
 wine <- read.table("data/wine_R.dat") |>
   mutate(clase = as.factor(clase)) |>
   standard_scaler()
@@ -978,6 +1368,15 @@ ggarrange(plot1, plot2, plot3, nrow = 1, common.legend = TRUE, legend = "right")
 # knitr::include_graphics(path = "figures/tour-none.gif")
 # knitr::include_graphics(path = "figures/tour-balanced.gif")
 # knitr::include_graphics(path = "figures/tour-custom.gif")
+# 
+# cat('
+# <div style="text-align:center; margin-top:0.5em; font-size:0.75em;">
+#   <span style="vertical-align:middle; font-weight:bold; margin-right:6px;">Species:</span>
+#   <span style="display:inline-block;width:10px;height:10px;background-color:#1B9E77;margin-right:4px;border-radius:2px;vertical-align:middle;"></span><span style="vertical-align:middle;">Adelie</span>
+#   <span style="display:inline-block;width:10px;height:10px;background-color:#D95F02;margin:0 4px 0 14px;border-radius:2px;vertical-align:middle;"></span><span style="vertical-align:middle;">Chinstrap</span>
+#   <span style="display:inline-block;width:10px;height:10px;background-color:#7570B3;margin:0 4px 0 14px;border-radius:2px;vertical-align:middle;"></span><span style="vertical-align:middle;">Gentoo</span>
+# </div>
+# ')
 
 
 ## ----svmodt-class-weight-f1-score-table---------------------------------------
@@ -1059,8 +1458,132 @@ tbl_weights_f1_bold |>
 #   )
 
 
-## ----alg-svmodt-html, echo=FALSE, results='asis', eval=knitr::is_html_output(), fig.cap='Multiclass One-vs-Rest Split', out.width='120%'----
-# knitr::include_graphics("figures/algo-4.png")
+## ----alg-svmodt-tex, echo=FALSE, results='asis', eval=knitr::is_latex_output()----
+render_algorithm_tex(alg_svmodt, r"(
+\begin{algorithm}[H]
+\caption{SVMODT: SVM-based Oblique Decision Tree with Enhanced Splitting}
+\label{alg:svmodt}
+\KwIn{$\mathcal{D} = \{({x}_i, y_i)\}_{i=1}^{n}$: training dataset, $d$: current depth, $d_{\max}$: maximum depth, $n_{\min}$: minimum samples, $m_{\text{base}}$: base number of features, $\mathcal{C}$: set of all possible class labels, $\text{strat}_m$: feature selection strategy, $\text{strat}_w$: class weight strategy, $w_{\text{custom}}$: optional custom class weights, $\text{method}_{\mathcal{F}}$: feature subset method, $\text{measure}_I$: impurity measure, $b_{\text{pen}}$: whether to penalize previously used features, $\lambda_{\text{pen}}$: feature penalty weight, $n_{\text{subsets}}$: number of random feature subsets evaluated, $\mathcal{F}_{\text{used}}$: features used by ancestor nodes, $\tau_I$: minimum information gain}
+\KwOut{$tree$: leaf node or data split $\mathcal{D}^{'+}$, $\mathcal{D}^{'-}$}
+\SetKwFunction{FMain}{SVMODT}
+\SetKwFunction{FBinary}{BinarySplit}
+\SetKwFunction{FMulti}{MulticlassSplit}
+\SetKwProg{Fn}{function}{:}{end function}
+\Fn{\FMain{$\mathcal{D}, d, d_{\max}, n_{\min}, m_{\text{base}}, \text{method}_{\mathcal{F}}, \text{measure}_I, \text{strat}_m, \text{strat}_w, w_{\text{custom}}, \mathcal{F}_{\text{used}}, b_{\text{pen}}, \lambda_{\text{pen}}, n_{\text{subsets}}, \tau_I, \mathcal{C}$}}{
+    $n \gets |\mathcal{D}|$ \newline
+    $\mathcal{Y} \gets \{y_i\}_{i=1}^{n}$\hfill \tcp{Extract labels}
+    \If{$\text{any\_NA}(\mathcal{D})$}{
+        \Return $\text{create\_leaf\_node}(\text{mode}(\mathcal{Y}), n, \mathcal{C})$\hfill \tcp{Missing values present}
+    }
+    \tcp{Stopping conditions}
+    \If{$d > d_{\max}$ \textbf{or} $|\text{unique}(\mathcal{Y})| = 1$ \textbf{or} $n < n_{\min}$}{
+        \Return $\text{create\_leaf\_node}(\text{mode}(\mathcal{Y}), n, \mathcal{C})$
+    }
+    \tcp{Dynamic feature selection and scaling}
+    $m_d \gets \text{calculate\_dynamic\_max\_features}(d, m_{\text{base}}, \text{strat}_m)$
+    $\mathcal{F}_d \gets \text{select\_features\_with\_penalty}(\mathcal{D}, m_d, \text{method}_{\mathcal{F}}, b_{\text{pen}}, \lambda_{\text{pen}}, \mathcal{F}_{\text{used}}, n_{\text{subsets}})$
+    \If{$|\mathcal{F}_d| = 0$}{
+        \Return $\text{create\_leaf\_node}(\text{mode}(\mathcal{Y}), n, \mathcal{C})$\hfill \tcp{No usable features selected}
+    }
+    $\mathbf{X}_{\text{scaled}}, \text{scaler} \gets \text{scale\_node}(\mathcal{D}[\mathcal{F}_d])$ \newline
+    $\mathcal{F}_d \gets \text{features}(\mathbf{X}_{\text{scaled}})$\hfill \tcp{Update to non-constant features}
+    \If{$|\mathcal{F}_d| = 0$}{
+        \Return $\text{create\_leaf\_node}(\text{mode}(\mathcal{Y}), n, \mathcal{C})$\hfill \tcp{All remaining features constant}
+    }
+    $k \gets |\text{unique}(\mathcal{Y})|$\hfill \tcp{Number of classes at node}
+    \tcp{Binary vs Multiclass handling}
+    \eIf{$k = 2$}{
+        $(\text{best\_model}, \mathcal{I}_L, \mathcal{I}_R) \gets$ \FBinary{$\mathbf{X}_{\text{scaled}}, \mathcal{Y}, \text{strat}_w, w_{\text{custom}}$} \tcp{Refer to Algorithm \ref{alg:binary-split}}   
+    }{
+        $I_{p} \gets I(\mathcal{Y}, \text{measure}_I)$\hfill \tcp{Parent impurity, needed only for the multiclass gain check}
+        $(\text{best\_model}, \mathcal{I}_L, \mathcal{I}_R, c_{\text{split}}) \gets$ \FMulti{$\mathbf{X}_{\text{scaled}}, \mathcal{Y}, \text{strat}_w, w_{\text{custom}}, I_{p}, \text{measure}_I, \tau_I, n$}
+        \tcp{Refer to Algorithm \ref{alg:multiclass-split}}
+    }
+    \If{$\text{best\_model} = \text{null}$ \textbf{or} $|\mathcal{I}_L| = 0$ \textbf{or} $|\mathcal{I}_R| = 0$}{
+        \Return $\text{create\_leaf\_node}(\text{mode}(\mathcal{Y}), n, \mathcal{C})$
+    }
+    \tcp{Handle small children}
+    \If{$|\mathcal{I}_L| < n_{\min}$ \textbf{and} $|\mathcal{I}_R| < n_{\min}$}{
+        \Return $\text{create\_leaf\_node}(\text{mode}(\mathcal{Y}), n, \mathcal{C})$\hfill \tcp{Both children too small}
+    }
+    \tcp{Update used features for penalty mechanism}
+    $\mathcal{F}_{\text{used}}' \gets \begin{cases} \mathcal{F}_{\text{used}} \cup \mathcal{F}_d & \text{if } b_{\text{pen}} \\ \mathcal{F}_{\text{used}} & \text{otherwise} \end{cases}$
+    \tcp{Create internal node}
+    $node \gets \text{create\_internal\_node}(\text{best\_model}, \mathcal{F}_d, \text{scaler}, d, n, c_{\text{split}})$
+    \tcp{Recursively build children}
+    \eIf{$|\mathcal{I}_L| \geq n_{\min}$}{
+        $node.\text{left} \gets \textsc{SVMODT}(\mathcal{D}[\mathcal{I}_L], d+1, d_{\max}, n_{\min}, m_{\text{base}}, \ldots, \mathcal{F}_{\text{used}}', \ldots, \mathcal{C})$
+    }{
+        $node.\text{left} \gets \text{create\_leaf\_node}(\text{mode}(\mathcal{Y}[\mathcal{I}_L]), |\mathcal{I}_L|, \mathcal{C})$
+    }
+    \eIf{$|\mathcal{I}_R| \geq n_{\min}$}{
+        $node.\text{right} \gets \textsc{SVMODT}(\mathcal{D}[\mathcal{I}_R], d+1, d_{\max}, n_{\min}, m_{\text{base}}, \ldots, \mathcal{F}_{\text{used}}', \ldots, \mathcal{C})$
+    }{
+        $node.\text{right} \gets \text{create\_leaf\_node}(\text{mode}(\mathcal{Y}[\mathcal{I}_R]), |\mathcal{I}_R|, \mathcal{C})$
+    }
+    \Return $node$
+}
+\end{algorithm})")
+
+
+## ----alg-svmodt-html, echo=FALSE, results='asis', eval=knitr::is_html_output()----
+# svmodt_body <- sprintf(r"(
+# \begin{algorithm}
+# \caption{SVMODT: SVM-based Oblique Decision Tree with Enhanced Splitting}
+# \begin{algorithmic}
+# \REQUIRE $\mathcal{D} = \{(\vec{x}_i, y_i)\}_{i=1}^{n}$: training dataset, $d$: current depth, $d_{\max}$: maximum depth, $n_{\min}$: minimum samples, $m_{\text{base}}$: base number of features, $\mathcal{C}$: set of all possible class labels, $\text{strat}_m$: feature selection strategy, $\text{strat}_w$: class weight strategy, $w_{\text{custom}}$: optional custom class weights, $\text{method}_{\mathcal{F}}$: feature subset method, $\text{measure}_I$: impurity measure, $b_{\text{pen}}$: whether to penalize previously used features, $\lambda_{\text{pen}}$: feature penalty weight, $n_{\text{subsets}}$: number of random feature subsets evaluated, $\mathcal{F}_{\text{used}}$: features used by ancestor nodes, $\tau_I$: minimum information gain
+# \ENSURE $tree$: leaf node or data split $\mathcal{D}'^{+}$, $\mathcal{D}'^{-}$
+# \PROCEDURE{SVMODT}{$\mathcal{D}, d, d_{\max}, n_{\min}, m_{\text{base}}, \text{method}_{\mathcal{F}}, \text{measure}_I, \text{strat}_m, \text{strat}_w, w_{\text{custom}}, \mathcal{F}_{\text{used}}, b_{\text{pen}}, \lambda_{\text{pen}}, n_{\text{subsets}}, \tau_I, \mathcal{C}$}
+#   \STATE $n \gets |\mathcal{D}|$
+#   \STATE $\mathcal{Y} \gets \{y_i\}_{i=1}^{n}$ \COMMENT{Extract labels}
+#   \IF{$\text{any\_NA}(\mathcal{D})$}
+#     \RETURN $\text{create\_leaf\_node}(\text{mode}(\mathcal{Y}), n, \mathcal{C})$ \COMMENT{Missing values present}
+#   \ENDIF
+#   \IF{$d > d_{\max}$ \textbf{or} $|\text{unique}(\mathcal{Y})| = 1$ \textbf{or} $n < n_{\min}$}
+#     \RETURN $\text{create\_leaf\_node}(\text{mode}(\mathcal{Y}), n, \mathcal{C})$
+#   \ENDIF
+#   \STATE $m_d \gets \text{calculate\_dynamic\_max\_features}(d, m_{\text{base}}, \text{strat}_m)$
+#   \STATE $\mathcal{F}_d \gets \text{select\_features\_with\_penalty}(\mathcal{D}, m_d, \text{method}_{\mathcal{F}}, b_{\text{pen}}, \lambda_{\text{pen}}, \mathcal{F}_{\text{used}}, n_{\text{subsets}})$
+#   \IF{$|\mathcal{F}_d| = 0$}
+#     \RETURN $\text{create\_leaf\_node}(\text{mode}(\mathcal{Y}), n, \mathcal{C})$ \COMMENT{No usable features selected}
+#   \ENDIF
+#   \STATE $\mathbf{X}_{\text{scaled}}, \text{scaler} \gets \text{scale\_node}(\mathcal{D}[\mathcal{F}_d])$
+#   \STATE $\mathcal{F}_d \gets \text{features}(\mathbf{X}_{\text{scaled}})$ \COMMENT{Update to non-constant features}
+#   \IF{$|\mathcal{F}_d| = 0$}
+#     \RETURN $\text{create\_leaf\_node}(\text{mode}(\mathcal{Y}), n, \mathcal{C})$ \COMMENT{All remaining features constant}
+#   \ENDIF
+#   \STATE $k \gets |\text{unique}(\mathcal{Y})|$ \COMMENT{Number of classes at node}
+#   \IF{$k = 2$}
+#     \STATE $(\text{best\_model}, \mathcal{I}_L, \mathcal{I}_R) \gets$ \CALL{BinarySplit}{$\mathbf{X}_{\text{scaled}}, \mathcal{Y}, \text{strat}_w, w_{\text{custom}}$} \COMMENT{Refer to Algorithm %d}
+#   \ELSE
+#     \STATE $I_{p} \gets I(\mathcal{Y}, \text{measure}_I)$ \COMMENT{Parent impurity, only needed for the multiclass gain check}
+#     \STATE $(\text{best\_model}, \mathcal{I}_L, \mathcal{I}_R, c_{\text{split}}) \gets$ \CALL{MulticlassSplit}{$\mathbf{X}_{\text{scaled}}, \mathcal{Y}, \text{strat}_w, w_{\text{custom}}, I_{p}, \text{measure}_I, \tau_I, n$} \COMMENT{Refer to Algorithm %d}
+#   \ENDIF
+#   \IF{$\text{best\_model} = \text{null}$ \textbf{or} $|\mathcal{I}_L| = 0$ \textbf{or} $|\mathcal{I}_R| = 0$}
+#     \RETURN $\text{create\_leaf\_node}(\text{mode}(\mathcal{Y}), n, \mathcal{C})$
+#   \ENDIF
+#   \IF{$|\mathcal{I}_L| < n_{\min}$ \textbf{and} $|\mathcal{I}_R| < n_{\min}$}
+#     \RETURN $\text{create\_leaf\_node}(\text{mode}(\mathcal{Y}), n, \mathcal{C})$ \COMMENT{Both children too small}
+#   \ENDIF
+#   \STATE $\mathcal{F}_{\text{used}}' \gets \mathcal{F}_{\text{used}} \cup \mathcal{F}_d$ \textbf{if} $b_{\text{pen}}$ \textbf{else} $\mathcal{F}_{\text{used}}$
+#   \STATE $node \gets \text{create\_internal\_node}(\text{best\_model}, \mathcal{F}_d, \text{scaler}, d, n, c_{\text{split}})$
+#   \IF{$|\mathcal{I}_L| \geq n_{\min}$}
+#     \STATE $node.\text{left} \gets$ \CALL{SVMODT}{$\mathcal{D}[\mathcal{I}_L], d+1, \ldots$}
+#   \ELSE
+#     \STATE $node.\text{left} \gets \text{create\_leaf\_node}(\text{mode}(\mathcal{Y}[\mathcal{I}_L]), |\mathcal{I}_L|, \mathcal{C})$
+#   \ENDIF
+#   \IF{$|\mathcal{I}_R| \geq n_{\min}$}
+#     \STATE $node.\text{right} \gets$ \CALL{SVMODT}{$\mathcal{D}[\mathcal{I}_R], d+1, \ldots$}
+#   \ELSE
+#     \STATE $node.\text{right} \gets \text{create\_leaf\_node}(\text{mode}(\mathcal{Y}[\mathcal{I}_R]), |\mathcal{I}_R|, \mathcal{C})$
+#   \ENDIF
+#   \RETURN $node$
+# \ENDPROCEDURE
+# \end{algorithmic}
+# \end{algorithm}
+# )", alg_binary_split, alg_multiclass_split)
+# 
+# render_algorithm_html(alg_svmodt, "alg-svmodt-html", svmodt_body)
 
 
 ## ----workflow-install, eval = FALSE, echo = TRUE------------------------------
@@ -1071,8 +1594,7 @@ tbl_weights_f1_bold |>
 ## ----workflow-fit, echo = TRUE------------------------------------------------
 penguins_clean <- penguins |>
   select(-island, -sex, -year) |>
-  drop_na() |>
-  standard_scaler()
+  drop_na()
 
 set.seed(101)
 split <- initial_split(penguins_clean, prop = 0.8, strata = species)
@@ -1099,7 +1621,7 @@ trace_path(object = fit, sample_data = penguins_test, sample_idx = 2)
 
 
 ## ----workflow-plot, fig.align='center', echo = TRUE, fig.cap = "Decision surface of a fitted SVMODT model on the Palmer Penguins dataset.", out.width = "60%"----
-plot(fit, data = penguins_train, response = "species")
+plot(fit, data = penguins_train, response = "species", plot.type = "surface")
 
 
 ## ----tbl-benchmark-model-setup------------------------------------------------
@@ -1204,8 +1726,101 @@ table_b |>
 #   )
 
 
-## ----alg-stree-html, echo=FALSE, results='asis', eval=knitr::is_html_output(), fig.cap='Multiclass One-vs-Rest Split', out.width='120%'----
-# knitr::include_graphics("figures/algo-5.png")
+## ----alg-stree-tex, echo=FALSE, results='asis', eval=knitr::is_latex_output()----
+render_algorithm_tex(alg_stree, r"(
+\begin{algorithm}[H]
+\caption{STree (Multi-class SVM-based oblique decision tree)}
+\label{alg:stree}
+\KwIn{$\mathcal{D}' = \{({x}_i, y_i)\}_{i=1}^{l'}$: Data}
+\KwOut{$tree$: the root node of an SVM-based oblique decision tree}
+\SetKwFunction{FMain}{STree}
+\SetKwProg{Fn}{function}{:}{end function}
+\Fn{\FMain{$\mathcal{D}'$}}{
+    \If{$stopping\_condition(\{y_i\}_{i=1}^{t})$}{
+        \Return $create\_leaf\_node(mode(\{y_i\}_{i=1}^{t}))$\hfill \tcp{Leaf node}
+    }
+    $k' \leftarrow num\_different\_labels(\{y_i\}_{i=1}^{t})$\newline
+    $r \leftarrow \frac{k'(k'-1)}{2} $\newline
+    $\mathcal{Y}' \leftarrow \{y'_1, \ldots, y'_{k'}\}$\hfill \tcp{set of labels}
+    $I_{all} \leftarrow I(\{y_i\}_{i=1}^{t})$\hfill \tcp{$I(\cdot)$ is an information theory measure}
+    \eIf{(\textup{OvO})}{
+        $n_{models} \leftarrow r$\newline
+    }{
+        $n_{models} \leftarrow k'$\hfill \tcp{OvR}
+    }
+    \For{$j = 1$ \KwTo $n_{models}$}{
+        \If{$(j = k' = 2)$}{
+            \textbf{break}\hfill \tcp{Two labels, one SVM is enough}
+        }
+        \eIf{(\textup{OvO})}{
+            Let $c_a$ and $c_b$ the pair of labels corresponding to index $j$\newline
+            $models[j] \leftarrow \text{SVM}\bigl( \mathcal{D}'^{\downarrow c_a} \cup \mathcal{D}'^{\downarrow c_b} \bigr)$\newline
+        }{
+            $models[j] \leftarrow \text{SVM}\bigl({\mathcal{D}'}\bigr)$ using binary class $y'_j$ (+) vs rest (--)\hfill \tcp{OvR}
+        }
+    }
+    $\mathcal{D}^{'+}, \mathcal{D}^{'-} \leftarrow models[j](\overrightarrow{x}_{j}) \quad \forall \bigl(\overrightarrow{x}\bigr) \in \mathcal{D}'$\newline
+    $I_j \leftarrow \frac{|\mathcal{D}^{'+}|}{|\mathcal{D}'|} I(\{y_i\}_{i=1}^{|\mathcal{D}^{'+}|}) + \frac{|\mathcal{D}^{'-}|}{|\mathcal{D}'|} I(\{y_i\}_{i=1}^{|\mathcal{D}^{'-}|})$\newline
+    $IG_j \leftarrow I_{all} - I_j$\newline
+    $b^* = \arg\max_{j=1,\ldots,n_{models}} IG_j$\newline
+    \eIf{$IG_{b^*} > 0$}{
+        $node \leftarrow create\_node(models[b^*])$\newline
+        $node.left \leftarrow STree(\mathcal{D}^{'+})$\newline
+        $node.right \leftarrow STree(\mathcal{D}^{'-})$\newline
+    }{
+        \Return $create\_leaf\_node(model(\{y_i\}_{i=1}^{t}))$\hfill \tcp{No split gain}
+    }
+    \Return $node$\newline
+}
+\end{algorithm})")
+
+
+## ----alg-stree-html, echo=FALSE, results='asis', eval=knitr::is_html_output()----
+# render_algorithm_html(alg_stree, "alg-stree-html", r"(
+# \begin{algorithm}
+# \caption{STree (Multi-class SVM-based oblique decision tree)}
+# \begin{algorithmic}
+# \REQUIRE $\mathcal{D}' = \{(\vec{x}_i, y_i)\}_{i=1}^{l'}$: Data
+# \ENSURE $tree$: the root node of an SVM-based oblique decision tree
+# \PROCEDURE{STree}{$\mathcal{D}'$}
+#   \IF{$stopping\_condition(\{y_i\}_{i=1}^{t})$}
+#     \RETURN $create\_leaf\_node(mode(\{y_i\}_{i=1}^{t}))$ \COMMENT{Leaf node}
+#   \ENDIF
+#   \STATE $k' \gets num\_different\_labels(\{y_i\}_{i=1}^{t})$
+#   \STATE $r \gets \frac{k'(k'-1)}{2}$
+#   \STATE $\mathcal{Y}' \gets \{y'_1, \ldots, y'_{k'}\}$ \COMMENT{set of labels}
+#   \STATE $I_{all} \gets I(\{y_i\}_{i=1}^{t})$ \COMMENT{$I(\cdot)$ is an information theory measure}
+#   \IF{OvO}
+#     \STATE $n_{models} \gets r$
+#   \ELSE
+#     \STATE $n_{models} \gets k'$ \COMMENT{OvR}
+#   \ENDIF
+#   \FOR{$j = 1$ to $n_{models}$}
+#     \IF{$j = k' = 2$}
+#       \STATE \textbf{break} \COMMENT{Two labels, one SVM is enough}
+#     \ENDIF
+#     \IF{OvO}
+#       \STATE Let $c_a$ and $c_b$ be the pair of labels corresponding to index $j$
+#       \STATE $models[j] \gets \text{SVM}\bigl(\mathcal{D}'^{\downarrow c_a} \cup \mathcal{D}'^{\downarrow c_b}\bigr)$
+#     \ELSE
+#       \STATE $models[j] \gets \text{SVM}(\mathcal{D}')$ using binary class $y'_j$ (+) vs rest (--) \COMMENT{OvR}
+#     \ENDIF
+#   \ENDFOR
+#   \STATE $\mathcal{D}'^{+}, \mathcal{D}'^{-} \gets models[j](\vec{x}_j)\ \forall (\vec{x}) \in \mathcal{D}'$
+#   \STATE $I_j \gets \frac{|\mathcal{D}'^{+}|}{|\mathcal{D}'|} I(\{y_i\}_{i=1}^{|\mathcal{D}'^{+}|}) + \frac{|\mathcal{D}'^{-}|}{|\mathcal{D}'|} I(\{y_i\}_{i=1}^{|\mathcal{D}'^{-}|})$
+#   \STATE $IG_j \gets I_{all} - I_j$
+#   \STATE $b^* = \arg\max_{j=1,\ldots,n_{models}} IG_j$
+#   \IF{$IG_{b^*} > 0$}
+#     \STATE $node \gets create\_node(models[b^*])$
+#     \STATE $node.left \gets$ \CALL{STree}{$\mathcal{D}'^{+}$}
+#     \STATE $node.right \gets$ \CALL{STree}{$\mathcal{D}'^{-}$}
+#   \ELSE
+#     \RETURN $create\_leaf\_node(model(\{y_i\}_{i=1}^{t}))$ \COMMENT{No split gain}
+#   \ENDIF
+#   \RETURN $node$
+# \ENDPROCEDURE
+# \end{algorithmic}
+# \end{algorithm})")
 
 
 ## ----table-best-param-grid-setup----------------------------------------------
@@ -1218,12 +1833,22 @@ best_param <- best_param[1:9, 1:8]
 best_param |>
   kable(
     caption = "Hyperparameters Selected through the Grid Search Procedure.",
-    col.names = c("Dataset", "Max Depth", "Feature Selection Method", "Class Weight Strategy", "Max Feature Strategy", "Penalize Used Features", "Feature Penalty Weight", "Impurity Decrease")
+    escape = FALSE,
+    col.names = c(
+      "Dataset",
+      "$d_{\\max}$",
+      "$\\text{method}_{\\mathcal{F}}$",
+      "$\\text{strat}_w$",
+      "$\\text{strat}_m$",
+      "$b_{\\text{pen}}$",
+      "$\\lambda_{\\text{pen}}$",
+      "$\\tau_I$"
+    )
   ) |>
   kable_styling(
     full_width = FALSE,
     position = "center",
-    font_size = 4,
+    font_size = 8,
     latex_options = "hold_position"
   )
 
@@ -1231,7 +1856,16 @@ best_param |>
 # best_param |>
 #   kbl(
 #     caption = "Hyperparameters Selected through the Grid Search Procedure.",
-#     col.names = c("Dataset", "Max Depth", "Feature Selection Method", "Class Weight Strategy", "Max Feature Strategy", "Penalize Used Features", "Feature Penalty Weight", "Impurity Decrease"),
+#     col.names = c(
+#       "Dataset",
+#       "$d_{\\max}$",
+#       "$\\text{method}_{\\mathcal{F}}$",
+#       "$\\text{strat}_w$",
+#       "$\\text{strat}_m$",
+#       "$b_{\\text{pen}}$",
+#       "$\\lambda_{\\text{pen}}$",
+#       "$\\tau_I$"
+#     ),
 #     escape = FALSE
 #   ) |>
 #   kable_styling(
@@ -1240,4 +1874,40 @@ best_param |>
 #     position = "center",
 #     font_size = 8
 #   )
+
+
+## ----stree-fit, eval=FALSE, echo=TRUE-----------------------------------------
+# penguins_clean <- penguins |>
+#   select(-island, -sex, -year) |>
+#   drop_na()
+# 
+# set.seed(101)
+# split <- initial_split(penguins_clean, prop = 0.8, strata = species)
+# penguins_train <- training(split)
+# penguins_test <- testing(split)
+# 
+# # No pre-scaling is required here: stree_fit_binary_svm() scales each
+# # candidate SVM's features internally, unlike svmodt's node-level scaler.
+# stree_fit <- stree_split(
+#   data = penguins_train,
+#   response = "species",
+#   max_depth = 4,
+#   min_samples = 5,
+#   kernel = "linear",
+#   impurity_measure = "entropy",
+#   tie_break_method = "first"
+# )
+
+
+## ----stree-print, eval=FALSE, echo=TRUE---------------------------------------
+# print_stree(stree_fit, show_probs = TRUE)
+
+
+## ----stree-preds, eval=FALSE, echo=TRUE---------------------------------------
+# stree_preds <- stree_predict(stree_fit, penguins_test)
+# mean(stree_preds == penguins_test$species)
+# 
+# # With class probabilities
+# stree_probs <- stree_predict(stree_fit, penguins_test, return_probs = TRUE)
+# head(stree_probs$probabilities)
 

@@ -1,5 +1,5 @@
 % !TeX root = RJwrapper.tex
-\title{Svmodt: An R Package for Linear SVM-Based Oblique Decision Trees}
+\title{SVMODT: An R Package for Linear SVM-Based Oblique Decision Trees}
 
 
 \author{by Aneesh Agarwal, Jack Jewson, and Erik Sverdrup}
@@ -7,14 +7,14 @@
 \maketitle
 
 \abstract{%
-Decision trees are widely used for classification tasks due to their representational power and interpretability, but traditional trees with axis-aligned splits often need many splits in order to approximate complex decision boundaries. Oblique decision trees split according to a linear combination of variables, providing greater flexibility, but deciding how and where to split becomes challenging. We consider linear Support Vector Machines (SVM) as a principled and computationally convenient method to learn node specified oblique splits. We provide STreeR, the first fully native R implementation of the STree algorithm implementing SVM-based oblique decision trees that use linear Support Vector Machines at each node to create multivariate splits, and validate it against the original Python implementation. We then introduce svmodt, an R package extending STree to support dynamic feature selection strategies, node-specific class weighting for handling imbalanced data, and feature diversity mechanisms through penalisation. We demonstrate that SVMODT outperforms axis-parallel decision trees while also maintaining more similar tree structures.
+Decision trees are widely used for classification tasks due to their representational power and interpretability, but traditional trees with axis-aligned splits often need many splits in order to approximate complex decision boundaries. Oblique decision trees split according to a linear combination of variables, providing greater flexibility, but deciding how and where to split becomes challenging. We consider linear Support Vector Machines (SVM) as a principled and computationally convenient method to learn node specified oblique splits. We provide STreeR, the first fully native R implementation of the STree algorithm implementing SVM-based oblique decision trees that use linear Support Vector Machines at each node to create multivariate splits, and validate it against the original Python implementation. We then introduce SVMODT, an R package extending STree to support dynamic feature selection strategies, node-specific class weighting for handling imbalanced data, and feature diversity mechanisms through penalisation. We demonstrate that SVMODT generally outperforms axis-parallel decision trees while also maintaining more similar tree structures.
 }
 
 \section{Introduction}\label{introduction}
 
 Decision trees remain widely used in machine learning because they are interpretable, straightforward to apply, and can accommodate both categorical and numerical predictors with minimal preprocessing. Classical algorithms such as Classification and Regression Trees (CART, \citep{breiman1984}) and C4.5 \citep{quinlan1993} employ axis-aligned (univariate) splits that partition the feature space along coordinate axes, thereby preserving transparency in the resulting decision rules. Consider a supervised classification task where we wish to predict \(y\in \{1, \ldots, K\}\), where \(K\) is the number of classes, from \(d\)-predictor variables \(x \in \mathcal{X}\subseteq \mathbb{R}^d\). In this setting an axis parallel split constitutes selecting one feature \(j \in \{1, \ldots, d\}\) and a splitting value \(\theta\in\mathbb{R}\) and splits according to the test \(x_j \leq \theta\).
 
-In R, traditional decision trees are readily implemented via packages such as \CRANpkg{rpart} \citep{rpart2025}, \CRANpkg{tree} \citep{tree2025}, and \CRANpkg{party} \citep{party2025}. However, the simple split structure of axis-parallel decision trees can promote overfitting, producing duplicated subtrees and repeated evaluations of the same predictor, which reduces efficiency and weakens generalisation \citep{pagallo1990}. Oblique decision trees mitigate these limitations by permitting splits on linear combinations of features; for example, a single oblique split of the form \(\sum_{j=1}^d w_jx_j \leq \theta\), where \(w = (w_1, \ldots, w_d)\in\mathbb{R}^d\), can often replace multiple axis-aligned dplits, producing more compact and geometrically simpler partitions of the feature space. Oblique trees are available in R through packages such as \CRANpkg{ODRF} \citep{ordf2025} and \CRANpkg{aorsf} \citep{aorsf2025}. Empirical studies across diverse data sets show that oblique decision trees often achieve higher accuracy and yield more compact models than axis‑parallel trees, though with a modest reduction in interpretability \citep{MurthyKS94, canete}.
+In R, traditional decision trees are readily implemented via packages such as \CRANpkg{rpart} \citep{rpart2025}, \CRANpkg{tree} \citep{tree2025}, and \CRANpkg{party} \citep{party2025}. However, the simple split structure of axis-parallel decision trees can promote overfitting, producing duplicated subtrees and repeated evaluations of the same predictor, which reduces efficiency and weakens generalisation \citep{pagallo1990}. Oblique decision trees mitigate these limitations by permitting splits on linear combinations of features; for example, a single oblique split of the form \(\sum_{j=1}^d w_jx_j \leq \theta\), where \(w = (w_1, \ldots, w_d)\in\mathbb{R}^d\), can often replace multiple axis-aligned splits, producing more compact and geometrically simpler partitions of the feature space. Oblique trees are available in R through packages such as \CRANpkg{ODRF} \citep{ordf2025} and \CRANpkg{aorsf} \citep{aorsf2025}. Empirical studies across diverse data sets show that oblique decision trees often achieve higher accuracy and yield more compact models than axis‑parallel trees, though with a modest reduction in interpretability \citep{MurthyKS94, canete}.
 
 \begin{figure}
 
@@ -29,7 +29,7 @@ Figure \ref{fig:palmer-penguins-introduction-split} contrasts an axis-parallel d
 
 A challenge with oblique decision trees, however, is deciding upon suitable oblique splits. The simplicity of axis-parallel trees allows algorithms such as CART \citep{breiman1984} to consider all possible splits, as for each \(j\) there is a maximum of \(n-1\) values of \(\theta\) that would result in distinct splits. On the other hand, the added complexity of oblique increases the number of possible splits enormously, preventing exhaustive searches. Existing R packages address this by different means: \CRANpkg{ODRF} uses random subspace projections whereas \CRANpkg{aorsf} applies accelerated coordinate descent on the log-rank gradient.
 
-Support Vector Machines (SVMs), introduced by \citet{cortes1995}, provide a principled way to obtain oblique splits by finding margin‑maximizing hyperplanes that separate the data in each node of the tree. SVMs are robust and effective for many real world problems and allow for efficient estimation of coefficients. The idea of fitting SVMs at tree nodes was formalized by \citet{bennet1998} and extended to multiclass settings and other refinements in subsequent work \citep{takahashi2002, bala2011, ganaie2022}. Python's STree implements SVM‑node oblique trees using scikit‑learn's SVC \citep{Montanana2021, scikit2011}, while Java tools such as Weka offer components that can be adapted for hierarchical SVM trees \citep{menkovski2008}. However, fully featured, native R implementations does not exist.
+Support Vector Machines (SVMs), introduced by \citet{cortes1995}, provide a principled way to obtain oblique splits by finding margin‑maximizing hyperplanes that separate the data in each node of the tree. SVMs are robust and effective for many real world problems and allow for efficient estimation of coefficients. The idea of fitting SVMs at tree nodes was formalized by \citet{bennet1998} and extended to multiclass settings and other refinements in subsequent work \citep{takahashi2002, bala2011, ganaie2022}. Python's STree implements SVM‑node oblique trees using scikit‑learn's SVC \citep{Montanana2021, scikit2011}, while Java tools such as Weka offer components that can be adapted for hierarchical SVM trees \citep{menkovski2008}. However, a completely native R implementations does not exist.
 
 We introduce STreeR, a fully native R implementation of an STree-style support vector machine oblique decision tree that operates independently of Python. This implementation provides a production-ready interface and leverages vectorised computation to ensure computational efficiency and seamless integration within the R ecosystem. Second, we develop SVMODT, an enhanced support vector machine-based oblique decision tree that extends the original STree framework through several practical innovations. These include feature subsetting, which enables the selection of only a subset of available predictors at each node. While later versions of STree introduced basic feature subsetting, SVMODT generalises this idea through additional strategies, including decreasing and random feature subsetting schemes that adapt the candidate feature space throughout the depth of the tree. SVMODT also incorporates embedded feature selection, allowing predictors to be prioritised using mutual information, correlation-based association measures, or randomised ranking procedures. In addition, SVMODT introduces a feature penalisation mechanism that discourages repeated reuse of the same predictors across successive splits, thereby promoting greater feature diversity throughout the tree structure. The framework further extends STree by incorporating explicit pruning and node-specific class weighting schemes, neither of which are available in the original STree implementation.
 
@@ -51,7 +51,7 @@ Axis‑parallel decision trees offer strong interpretability but face inherent r
 
 \subsubsection{Axis-Oblique Decision Trees}\label{axis-oblique-decision-trees}
 
-Axis-oblique decision trees extends axis-parallel decision trees by allowing each internal node to perform splits based on linear or nonlinear combinations \citep{said2025} of multiple features. This flexibility enables the tree to form oblique decision boundaries that more accurately partition the instance space. For example, a single multivariate test such as \(x + y < 8\) can replace multiple univariate splits needed to approximate the same boundary.
+Axis-oblique decision trees extend axis-parallel decision trees by allowing each internal node to perform splits based on linear combinations of multiple features. This flexibility enables the tree to form oblique decision boundaries that more accurately partition the instance space. For example, a single multivariate test such as \(x + y < 8\) can replace multiple univariate splits needed to approximate the same boundary.
 
 The construction of Axis-oblique decision trees introduces several design considerations, including how to represent multivariate tests, determine their coefficients, select features to include, handle symbolic and missing data, and prune to avoid over-fitting \citep{brodley1995}. Various optimisation algorithms such as recursive least squares \citep{young1984}, the pocket algorithm \citep{gallant1986}, or thermal training \citep{frean1990} may be used to estimate the weights. However, Axis-oblique decision trees trade interpretability for representational power and often require additional mechanisms for \textbf{local feature selection}, such as \emph{sequential forward selection} (SFS) or \emph{sequential backward elimination} (SBE) \citep{kittler1986}.
 
@@ -59,13 +59,13 @@ Although oblique splits introduce additional complexity and reduce interpretabil
 
 \subsection{Alternate Approaches to Oblique Decision Boundaries}\label{alternate-approaches-to-oblique-decision-boundaries}
 
-Employing linear classifiers at internal nodes can yield decision trees that are both accurate and diverse. Because each node receives a different subset of the training data, the most suitable classification boundary may vary from node to node. For example, \citep{menze2011, lemmond2010} use Linear Discriminant Analysis (LDA) to construct linear splits, though their approach is limited to binary classification. In contrast, \citet{Truong2009} introduced multiple logistic‑regression--based partitions (specifically \(2^{K-1} - 1\) for \(K\) classes) to select selects the split that best optimizes the impurity criterion.
+Employing linear classifiers at internal nodes can yield decision trees that are both accurate and diverse. Because each node receives a different subset of the training data, the most suitable classification boundary may vary from node to node. For example, \citep{menze2011, lemmond2010} use Linear Discriminant Analysis (LDA) to construct linear splits, though their approach is limited to binary classification. In contrast, \citet{Truong2009} introduced multiple logistic‑regression--based partitions (specifically \(2^{K-1} - 1\) for \(K\) classes) to select the split that best optimizes the impurity criterion.
 
-Projection pursuit methods \citep{friedman2006, kruskal1969} have also been used to identify low‑dimensional projections that expose structure in high‑dimensional data. The \CRANpkg{PPtreeExt}\citep{pptree2013, Silva2021} algorithm extends this idea into a recursive partitioning framework by optimizing a class‑sensitive projection index at each node and then applying standard split rules to the resulting one‑dimensional projection. Similarly, \citet{Bulo2014} introduce a randomized multi‑layer perceptron as a node‑level splitting function; however, determining an appropriate network complexity remained challenging, as overly flexible models risked substantial overfitting.
+Projection pursuit methods \citep{friedman2006, kruskal1969} have also been used to identify low‑dimensional projections that expose structure in high‑dimensional data. The \CRANpkg{PPtreeExt} \citep{pptree2013, Silva2021} algorithm extends this idea into a recursive partitioning framework by optimizing a class‑sensitive projection index at each node and then applying standard split rules to the resulting one‑dimensional projection. Similarly, \citet{Bulo2014} introduce a randomized multi‑layer perceptron as a node‑level splitting function; however, determining an appropriate network complexity remained challenging, as overly flexible models risked substantial overfitting.
 
 \subsubsection{Support Vector Machines (SVMs)}\label{support-vector-machines-svms}
 
-Support Vector Machines (SVMs) are supervised learning models used predominatly for binary classification tasks, although extensions to multi-class classification and regression do exist. They aim to determine the optimal separating hyperplane that maximizes the margin between the two classes. The margin-based approach in SVMs enhances the generalisation ability of the model, making SVMs robust and effective for many real-world problems \citep{cristianini2000}.
+Support Vector Machines (SVMs) are supervised learning models used predominantly for binary classification tasks, although extensions to multi-class classification and regression do exist. They aim to determine the optimal separating hyperplane that maximizes the margin between the two classes. The margin-based approach in SVMs enhances the generalisation ability of the model, making SVMs robust and effective for many real-world problems \citep{cristianini2000}.
 
 \textbf{Linear SVMs} construct a separating hyperplane \(f({x}) = \text{sign}({w}^\top {x} + b)\) in the \(d\)-dimensional feature space such that the distance between the closest points of each class (the \textbf{support vectors}) and the hyperplane itself is maximised \citep{cortes1995}. Given a training dataset \(\{({x}_i, y_i)\}_{i=1}^{N}\), where \({x}_i \in \mathbb{R}^d\) and \(y_i \in \{-1, +1\}\), training an SVM (estimating \({w}\)) entails solving a convex quadratic programming (QP) problem involving an \((n \times n)\) kernel matrix (\(K_{jk} = k({x}_j, {x}_k) = {x}_j{x}_k^\top\)). Owing to the convexity of the objective, the QP admits a unique global optimum and can be solved reliably and efficiently using standard optimisation techniques. While linear classifiers provide useful insights, they are often inadequate for real-world data sets, where classes are not linearly separable. In such cases, SVMs can be extended to create \textbf{nonlinear decision boundaries} by mapping the input vectors into a higher-dimensional \textbf{feature space} using a nonlinear transformation \(\phi: \mathbb{R}^d \rightarrow \mathcal{F}\). So doing is facilitated computationally by the kernel trick which simplifies \(K_{jk} = k({x}_j, {x}_k) = \phi({x}_j)\phi({x}_k)^\top\).
 
@@ -77,9 +77,9 @@ Support Vector Machine--based decision trees were first formalized by \citet{ben
 
 \subsubsection{STree}\label{stree}
 
-More recent approaches embed multiple SVM classifiers directly within each split to handle multi-class problems more efficiently. STree \citep{stree2021, Montanana2021} is an oblique multi-class decision tree algorithm that integrates support vector machines (SVMs) to construct single margin‑based splits capable of handling multiclass problems. Unlike traditional multi-class tree methods that rely on clustering or ensembles of binary models, STree builds a single decision tree. Its central innovation lies in using SVM‑derived hyperplanes at each internal node, enabling more expressive splits than axis‑aligned trees while also being interpretable and computationally simple.
+More recent approaches embed multiple SVM classifiers directly within each split to handle multi-class problems more efficiently. STree \citep{Montanana2021} is an oblique multi-class decision tree algorithm that integrates support vector machines (SVMs) to construct single margin‑based splits capable of handling multiclass problems. Unlike traditional multi-class tree methods that rely on clustering or ensembles of binary models, STree builds a single decision tree. Its central innovation lies in using SVM‑derived hyperplanes at each internal node, enabling more expressive splits than axis‑aligned trees while also being interpretable and computationally simple.
 
-The algorithm generates a binary tree recursively (see Algorithm \ref{alg:stree} in the Appendix). At each node:
+The algorithm generates a binary tree recursively (see \hyperref[alg:stree]{Algorithm~\ref{alg:stree}} in the Appendix). At each node:
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi})}
@@ -95,46 +95,59 @@ When all instances at a node belong to more than two classes (\(k'>2\)), the app
 
 \subsection{STreeR}\label{streer}
 
-We introduce STreeR, a R implementation of the STree algorithm. As no such implementation currently exists, we reconstruct the method in R using the \CRANpkg{e1071} package \citep{e10712024}, which interfaces with the LIBSVM C++ backend. This reconstruction provides greater transparency into the algorithm's internal workflow and enables fair benchmarking against competing approaches. Algorithm \ref{alg:streer} provides a concise summary of the recursive splitting underlying the STreeR implementation.
+We introduce STreeR, an R implementation of the STree algorithm. As no such implementation currently exists, we reconstruct the method in R using the \CRANpkg{e1071} package \citep{e10712024}, which interfaces with the LIBSVM C++ backend. This reconstruction provides greater transparency into the algorithm's internal workflow and enables fair benchmarking against competing approaches. \hyperref[alg:streer]{Algorithm~\ref{alg:streer}} provides a concise summary of the recursive splitting underlying the STreeR implementation.
+
+\setcounter{algocf}{1}
 
 \begin{algorithm}[H]
 \caption{STreeR: Multi-class OVR SVM-based oblique decision tree}
 \label{alg:streer}
-\KwIn{$\mathcal{D}' = \{({x}_i, y_i)\}_{i=1}^{l'}$: Training Data}
-\KwOut{$tree$: leaf node or data split $\mathcal{D}^{'+}$, $\mathcal{D}^{'-}$}
-
-\SetKwFunction{FMain}{STree}
+\KwIn{$\mathcal{D}' = \{({x}_i, y_i)\}_{i=1}^{l'}$: Training Data, $d$: current depth, $d_{\max}$: maximum depth, $n_{\min}$: minimum samples, $\text{kernel}$: SVM kernel, $\text{measure}_I$: impurity measure, $\text{cost}$: SVM regularization cost, $\mathcal{C}$: set of all possible class labels}
+\KwOut{$tree$: leaf node or internal split node with children $STreeR(\mathcal{D}^{'+})$, $STreeR(\mathcal{D}^{'-})$}
+\SetKwFunction{FMain}{STreeR}
+\SetKwFunction{FFit}{FitBinarySVM}
 \SetKwProg{Fn}{function}{:}{end function}
-
-\Fn{\FMain{$\mathcal{D}'$}}{
-    \If{$stopping\_condition(\{y_i\}_{i=1}^{t})$}{
-        \Return $create\_leaf\_node(mode(\{y_i\}_{i=1}^{t}))$\hfill \tcp{Leaf node}
+\Fn{\FMain{$\mathcal{D}', d, d_{\max}, n_{\min}, \text{kernel}, \text{measure}_I, \text{cost}, \mathcal{C}$}}{
+    $l' \gets |\mathcal{D}'|$\newline
+    $\mathcal{Y} \gets \{y_i\}_{i=1}^{l'}$\newline
+    \If{$\text{any\_NA}(\mathcal{D}')$}{
+        \Return $create\_leaf\_node(mode(\mathcal{Y}), l', \mathcal{C})$\hfill \tcp{Missing values present}
     }
-    
-    $k' \leftarrow num\_different\_labels(\{y_i\}_{i=1}^{t})$\newline
-    $\mathcal{Y}' \leftarrow \{y'_1, \ldots, y'_{k'}\}$\hfill \tcp{set of labels}
-    $I_{all} \leftarrow I(\{y_i\}_{i=1}^{t})$\hfill \tcp{$I(\cdot)$ is an information theory measure}
-    $n_{models} \leftarrow k'$\hfill \tcp{OvR}
-    \For{$j = 1$ \KwTo $n_{models}$}{
-        \If{$(j = k' = 2)$}{
-            \textbf{break}\hfill \tcp{Two labels, one SVM is enough}
+    \If{$d > d_{\max}$ \textbf{or} $|\text{unique}(\mathcal{Y})| = 1$ \textbf{or} $l' < n_{\min}$}{
+        \Return $create\_leaf\_node(mode(\mathcal{Y}), l', \mathcal{C})$\hfill \tcp{Leaf node}
+    }
+    $k' \leftarrow num\_different\_labels(\mathcal{Y})$\newline
+    $\mathcal{Y}' \leftarrow \{y'_1, \ldots, y'_{k'}\}$\hfill \tcp{labels present at this node (ordered)}
+    \eIf{$k' = 2$}{
+        $(model, \mathcal{I}_L, \mathcal{I}_R) \gets$ \FFit{$\mathcal{D}', \mathcal{Y}, \text{kernel}, \text{cost}$}\newline
+        \If{$model = \text{null}$ \textbf{or} $|\mathcal{I}_L| = 0$ \textbf{or} $|\mathcal{I}_R| = 0$}{
+            \Return $create\_leaf\_node(mode(\mathcal{Y}), l', \mathcal{C})$
         }
-        $models[j] \leftarrow \text{SVM}\bigl({\mathcal{D}'}\bigr)$ using binary class $y'_j$ (+) vs rest (--)\hfill \tcp{OvR}
-        }
-    $\mathcal{D}^{'+}, \mathcal{D}^{'-} \leftarrow models[j](\overrightarrow{x}_{j}) \quad \forall \bigl(\overrightarrow{x}\bigr) \in \mathcal{D}'$\newline
-    $I_j \leftarrow \frac{|\mathcal{D}^{'+}|}{|\mathcal{D}'|} I(\{y_i\}_{i=1}^{|\mathcal{D}^{'+}|}) + \frac{|\mathcal{D}^{'-}|}{|\mathcal{D}'|} I(\{y_i\}_{i=1}^{|\mathcal{D}^{'-}|})$\newline
-    $IG_j \leftarrow I_{all} - I_j$\newline
-    
-    $b^* = \arg\max_{j=1,\ldots,n_{models}} IG_j$\newline
-    
-    \eIf{$IG_{b^*} > 0$}{
-        $node \leftarrow create\_node(models[b^*])$\newline
-        $node.left \leftarrow STree(\mathcal{D}^{'+})$\newline
-        $node.right \leftarrow STree(\mathcal{D}^{'-})$\newline
     }{
-        \Return $create\_leaf\_node(model(\{y_i\}_{i=1}^{t}))$\hfill \tcp{No split gain}
+        $n_{models} \leftarrow k'$\hfill \tcp{OvR}
+        $I_{\text{best}} \gets +\infty$,\quad $model \gets \text{null}$,\quad $c_{\text{split}} \gets \text{null}$\newline
+        \For{$j = 1$ \KwTo $n_{models}$}{
+            $c_j \gets \mathcal{Y}'_j$\newline
+            $\mathcal{Y}_{\text{binary}} \gets +$ if $y_i = c_j$ else $-$\hfill \tcp{OvR}
+            $(model_j, \mathcal{I}_L^j, \mathcal{I}_R^j) \gets$ \FFit{$\mathcal{D}', \mathcal{Y}_{\text{binary}}, \text{kernel}, \text{cost}$}\newline
+            \If{$model_j = \text{null}$ \textbf{or} $|\mathcal{I}_L^j| = 0$ \textbf{or} $|\mathcal{I}_R^j| = 0$}{
+                \textbf{continue}\hfill \tcp{Invalid candidate, excluded from selection}
+            }
+            $I_j \gets \frac{|\mathcal{I}_L^j|}{l'} \cdot measure_I(\mathcal{Y}[\mathcal{I}_L^j]) + \frac{|\mathcal{I}_R^j|}{l'} \cdot measure_I(\mathcal{Y}[\mathcal{I}_R^j])$\newline
+            \If{$I_j < I_{\text{best}}$}{
+                $I_{\text{best}} \gets I_j$,\quad $model \gets model_j$,\quad $\mathcal{I}_L \gets \mathcal{I}_L^j$,\quad $\mathcal{I}_R \gets \mathcal{I}_R^j$,\quad $c_{\text{split}} \gets c_j$
+            }
+        }
+        \If{$model = \text{null}$}{
+            \Return $create\_leaf\_node(mode(\mathcal{Y}), l', \mathcal{C})$\hfill \tcp{No valid split found}
+        }
     }
-    
+    \If{$|\mathcal{I}_L| < n_{\min}$ \textbf{or} $|\mathcal{I}_R| < n_{\min}$}{
+        \Return $create\_leaf\_node(mode(\mathcal{Y}), l', \mathcal{C})$\hfill \tcp{Children too small; no gain threshold is applied}
+    }
+    $node \leftarrow create\_node(model, c_{\text{split}})$\newline
+    $node.left \leftarrow \FMain(\mathcal{D}'[\mathcal{I}_L], d+1, d_{\max}, n_{\min}, \text{kernel}, \text{measure}_I, \text{cost}, \text{tie}, \mathcal{C})$\newline
+    $node.right \leftarrow \FMain(\mathcal{D}'[\mathcal{I}_R], d+1, d_{\max}, n_{\min}, \text{kernel}, \text{measure}_I, \text{cost}, \text{tie}, \mathcal{C})$\newline
     \Return $node$\newline
 }
 \end{algorithm}
@@ -173,49 +186,44 @@ Dermatology & 366 & 34 & 6 & \textbf{0.972 ± 0.006} & 0.959 ± 0.004 & 0.126ms 
 
 Across most datasets, STreeR exhibits performance that is effectively identical to its Python counterpart (see Table \ref{tab:table-benchmark-streer-latex}). Although both implementations rely on the same underlying \texttt{LIBSVM} C++ library, Python through the \texttt{SVC} classifier and R through the \texttt{e1071::svm} interface, there exist subtle yet meaningful differences in how each framework invokes the underlying routines responsible for fitting the support vector machine decision boundary and applying scaling transformations during prediction. These implementation-level discrepancies are likely to contribute to the small observed variation in performance. To mitigate differences attributable to feature scaling, each dataset has been pre-processed in R using an implementation that replicates the behaviour of Python's standard scaling procedure.
 
-We restrict our implementation of STree to the one‑vs‑rest (OVR) splitting strategy. The alternative one‑vs‑one scheme is not included, as it scales poorly with the number of classes: for problems with large \(L\), the number of pairwise SVMs grows quadratically, substantially increasing training time without offering clear benefits for the aspects of the algorithm we aim to study. We also implement only a linear kernel, both to maintain the interpretability of the resulting tree structure and to avoid the considerable computational overhead associated with non‑linear kernels.
+We restrict our implementation of STree to the one‑vs‑rest (OVR) splitting strategy. The alternative one‑vs‑one scheme is not included, as it scales poorly with the number of classes: for problems with large \(K\), the number of pairwise SVMs grows quadratically, substantially increasing training time without offering clear benefits for the aspects of the algorithm we aim to study. We also implement only a linear kernel, both to maintain the interpretability of the resulting tree structure and to avoid the considerable computational overhead associated with non‑linear kernels.
 
 \subsection{Support Vector Machine based Oblique Decision Trees: SVMODT}\label{support-vector-machine-based-oblique-decision-trees-svmodt}
 
-Support Vector Machine-based Oblique Decision Tree (SVMODT) extends the STree framework to incorporate feature subsetting, dynamic feature selection, pruning, feature penalisation, and class weighting. While several components, such as dynamic feature subsetting, are reconstructed from the original STree framework, we also refine existing mechanisms including feature subsetting and pruning to provide greater adaptability. We also introduce new controls for feature penalisation and node-specific class weighting. We further simplify the original STree structure by restricting node classifiers to linear kernels, thereby removing the need for multiple kernel-specific hyperparameters and improving interpretability, computational efficiency, and ease of inference.
+Support Vector Machine-based Oblique Decision Tree (SVMODT) extends the STree framework to incorporate feature subsetting, dynamic feature selection, pruning, feature penalisation, and class weighting. We have reconstructed several components from the original framework such as dynamic feature subsetting and pruning while also refining them to provide greater adaptability. We also introduce new controls for feature penalisation and node-specific class weighting. We further simplify the original STree structure by restricting node classifiers to linear kernels, thereby removing the need for multiple kernel-specific hyperparameters and improving interpretability, computational efficiency, and ease of inference.
 
-At each node, the algorithm (see Algorithm \ref{alg:svmodt}), implemented in R using the \CRANpkg{e1071} package interface to LIBSVM, performs the following operations. A subset of features is first selected according to a specified strategy, which may remain constant, decrease with tree depth, or be randomly sampled within a predefined range. Within this subset, features are then prioritised using a criterion such as mutual information, correlation, or random assignment. To encourage diversity across splits, a penalisation mechanism reduces the likelihood of repeatedly selecting features that have been used in previous nodes.
+At each node, the algorithm (see \hyperref[alg:svmodt]{Algorithm~\ref{alg:svmodt}}), implemented in R using the \CRANpkg{e1071} package interface to LIBSVM, performs the following operations. A subset of features is first selected according to a specified strategy, which may remain constant, decrease with tree depth, or be randomly sampled within a predefined range. This design separates the control of model complexity from the control of feature relevance: the maximum-feature strategy regulates how many predictors may compete at a node, independently of which predictors are chosen\citep{ho1998, breiman2001}. Within this subset, features are then prioritised using a criterion such as mutual information, correlation, or random assignment. To encourage diversity across splits, a penalisation mechanism reduces the likelihood of repeatedly selecting features that have been used in previous nodes.
 
-Given the selected feature set, a binary support vector machine is trained at node \(v\), optionally incorporating class-specific weights to account for imbalance in the local data distribution. The fitted classifier defines a separating hyperplane characterised by a weight vector \(w_v^\ast\), and observations are partitioned according to the sign of the decision function \(\mathrm{sign}((w_v^\ast)^\top x)\). The resulting split is evaluated using an impurity-based criterion, and the procedure is recursively applied to the resulting child nodes until a stopping condition is satisfied. We now discuss the key features of SVMODT and how these differentiate it from the original STree framework.
+Given the selected feature set, a binary support vector machine is trained at node \(v\), optionally incorporating class-specific weights to account for imbalance in the local data distribution. The fitted classifier defines a separating hyperplane characterised by the optimal parameter vector \(\boldsymbol{\beta}_v^\ast\), and observations are partitioned according to the sign of the decision function \(\operatorname{sign}((\boldsymbol{\beta}_v^\ast)^\top \mathbf{x})\). The resulting split is evaluated using an impurity-based criterion, and the procedure is recursively applied to the resulting child nodes until a stopping condition is satisfied. We now discuss the key features of SVMODT and how these differentiate it from the original STree framework.
 
 \subsubsection{Key Features}\label{key-features}
 
 \paragraph{Binary \& Multiclass SVM Training}\label{binary-multiclass-svm-training}
 
-At each internal node of the tree, a Support Vector Machine (SVM) is trained to construct an oblique decision boundary that partitions the data into two child nodes. The training procedure differs depending on whether the node contains samples from two classes or more than two classes. The binary and multiclass split follow the same procedure as Stree using one vs rest SVM splits except they have been slightly modified to incorporate class-weighting and pruning strategy.
+At each internal node of the tree, a Support Vector Machine (SVM) is trained to construct an oblique decision boundary that partitions the data into two child nodes. The training procedure differs depending on whether the node contains samples from two classes or more than two classes. The binary and multiclass splits follow the same procedure as Stree using one vs rest SVM splits except they have been slightly modified to incorporate class-weighting and pruning strategy.
 
 \subparagraph{Binary Classification}\label{binary-classification}
 
-When the node contains exactly two classes (\(k = 2\)), a binary SVM classifier is trained (see Algorithm \ref{alg:binary-split}) using the selected feature subset \(\mathcal{F}_d\). Let \(\mathbf{X}_{\text{scaled}}\) denote the standardized feature matrix at that node and \(\mathcal{Y}\) the corresponding class labels.
+When the node contains exactly two classes (\(k = 2\)), a binary SVM classifier is trained (see \hyperref[alg:binary-split]{Algorithm~\ref{alg:binary-split}}) using the selected feature subset \(\mathcal{F}_d\). Let \(\mathbf{X}_{\text{scaled}}\) denote the standardized feature matrix at that node and \(\mathcal{Y}\) the corresponding class labels.
+
+\setcounter{algocf}{3}
 
 \begin{algorithm}[H]
 \caption{Binary Classification Split}
 \label{alg:binary-split}
-\KwIn{$\mathbf{X}_{\text{scaled}}$: scaled features, $\mathcal{Y}$: labels, $\text{strat}_w$: class weighting strategy}
-\KwOut{$(\text{model}, \mathcal{I}_L, \mathcal{I}_R)$: SVM model, left indices, right indices, split class}
-
+\KwIn{$\mathbf{X}_{\text{scaled}}$: scaled features, $\mathcal{Y}$: labels, $\text{strat}_w$: class weighting strategy, $w_{\text{custom}}$: optional custom class weights}
+\KwOut{$(\text{model}, \mathcal{I}_L, \mathcal{I}_R)$: SVM model, left indices, right indices}
 \SetKwFunction{FBinary}{BinarySplit}
 \SetKwProg{Fn}{function}{:}{end function}
-
-\Fn{\FBinary{$\mathbf{X}_{\text{scaled}}, \mathcal{Y}, \text{strat}_w$}}{
-    $w_c \gets \text{calculate\_class\_weights}(\mathcal{Y}, \text{strat}_w)$
-    
+\Fn{\FBinary{$\mathbf{X}_{\text{scaled}}, \mathcal{Y}, \text{strat}_w, w_{\text{custom}}$}}{
+    $w_c \gets \text{calculate\_class\_weights}(\mathcal{Y}, \text{strat}_w, w_{\text{custom}})$ \newline
     $\text{model} \gets \text{fit\_linear\_SVM}(\mathbf{X}_{\text{scaled}}, \mathcal{Y}, w_c)$
-    
     \If{$\text{model} = \text{null}$}{
-        \Return $(\text{null}, \emptyset, \emptyset, \text{null})$
+        \Return $(\text{null}, \emptyset, \emptyset)$
     }
-    
-    $\mathbf{f} \gets \text{model.decision\_values}(\mathbf{X}_{\text{scaled}})$
-    
+    $\mathbf{f} \gets \text{model.decision\_values}(\mathbf{X}_{\text{scaled}})$ \newline
     $\mathcal{I}_L \gets \{i : f_i > 0\}$, \quad $\mathcal{I}_R \gets \{i : f_i \le 0\}$
-    
-    \Return $(\text{model}, \mathcal{I}_L, \mathcal{I}_R, \text{null})$
+    \Return $(\text{model}, \mathcal{I}_L, \mathcal{I}_R)$
 }
 \end{algorithm}
 
@@ -239,7 +247,7 @@ where \({\beta}\) represents the weight vector and \(\xi_n\) are slack variables
 
 \subparagraph{Multiclass Classification}\label{multiclass-classification}
 
-When more than two classes are present at the node (\(k > 2\)), a multiclass SVM strategy is employed (see Algorithm \ref{alg:multiclass-split}) to generate a binary split. The algorithm evaluates candidate partitions of the class set in order to determine a split that maximizes impurity reduction. For each candidate split, the classes are divided into two groups, and a binary SVM is trained to separate the corresponding subsets of samples. The quality of the resulting partition is evaluated using an impurity reduction criterion such as information gain. Let \(I(\mathcal{Y}_P)\) denote the impurity of the parent node and \(I(\mathcal{Y}_L)\) and \(I(\mathcal{Y}_R)\) denote the impurities of the resulting child nodes. The information gain is computed as
+When more than two classes are present at the node (\(k > 2\)), a multiclass SVM strategy is employed (see \hyperref[alg:multiclass-split]{Algorithm~\ref{alg:multiclass-split}}) to generate a binary split. The algorithm evaluates candidate partitions of the class set in order to determine a split that maximizes impurity reduction. For each candidate split, the classes are divided into two groups, and a binary SVM is trained to separate the corresponding subsets of samples. The quality of the resulting partition is evaluated using an impurity reduction criterion such as information gain. Let \(I(\mathcal{Y}_P)\) denote the impurity of the parent node and \(I(\mathcal{Y}_L)\) and \(I(\mathcal{Y}_R)\) denote the impurities of the resulting child nodes. The information gain is computed as
 
 \[
 \Delta I = I(\mathcal{Y}_P) -
@@ -249,66 +257,52 @@ When more than two classes are present at the node (\(k > 2\)), a multiclass SVM
 \right),
 \]
 
-where \(n_P\) is the number of samples at the node. Candidate splits that produce an information gain below the minimum threshold \(\tau_I\) are discarded. Similarly, splits resulting in empty child nodes are considered invalid and excluded from consideration. SVM fitting may also fail when the binary target contains only a single class, when one class contains too few observations, or when numerical optimisation fails to converge. Such candidate models are skipped. Among the remaining valid candidates, the split with the lowest weighted post-split impurity (equivalently, the highest information gain) is selected. If no valid candidate split is found, the node is converted into a terminal leaf node.
+where \(n_P\) is the number of samples at the node. Candidate splits that produce an information gain below the minimum threshold \(\tau_I\) are pruned. Similarly, splits resulting in empty child nodes are considered invalid and excluded from consideration. SVM fitting may also fail when the binary target contains only a single class, when one class contains too few observations, or when numerical optimisation fails to converge. Such candidate models are skipped. Among the remaining valid candidates, the split with the lowest weighted post-split impurity (equivalently, the highest information gain) is selected. If no valid candidate split is found, the node is converted into a terminal leaf node.
+
+\setcounter{algocf}{4}
 
 \begin{algorithm}[H]
 \caption{Multiclass One-vs-Rest Split}
 \label{alg:multiclass-split}
-\KwIn{$\mathbf{X}_{\text{scaled}}$: scaled features, $\mathcal{Y}$: labels, $\text{strat}_w$: class weighting strategy, $I_{\text{parent}}$: parent impurity, $\text{measure}_I$: impurity measure, $\tau_I$: minimum information gain, $n$: number of samples}
-\KwOut{$(\text{best\_model}, \mathcal{I}_L, \mathcal{I}_R)$: best SVM model, left indices, right indices, split class}
-
+\KwIn{$\mathbf{X}_{\text{scaled}}$: scaled features, $\mathcal{Y}$: labels, $\text{strat}_w$: class weighting strategy, $w_{\text{custom}}$: optional custom class weights, $I_{p}$: parent impurity, $\text{measure}_I$: impurity measure, $\tau_I$: minimum information gain, $n$: number of samples}
+\KwOut{$(\text{best\_model}, \mathcal{I}_L, \mathcal{I}_R, c_{\text{split}})$: best SVM model, left indices, right indices, split class}
 \SetKwFunction{FMulti}{MulticlassSplit}
 \SetKwProg{Fn}{function}{:}{end function}
-
-\Fn{\FMulti{$\mathbf{X}_{\text{scaled}}, \mathcal{Y}, \text{strat}_w, I_{\text{parent}}, \text{measure}_I, \tau_I, n$}}{
-    $k \gets |\text{unique}(\mathcal{Y})|$
-    
-    $n_{\text{models}} \gets k$
-    
+\Fn{\FMulti{$\mathbf{X}_{\text{scaled}}, \mathcal{Y}, \text{strat}_w, w_{\text{custom}}, I_{p}, \text{measure}_I, \tau_I, n$}}{
+    $k \gets |\text{unique}(\mathcal{Y})|$ \newline
+    $n_{\text{models}} \gets k$ \newline
+    $I_{\text{best}} \gets +\infty$,\quad $\text{best\_model} \gets \text{null}$,\quad $c_{\text{split}} \gets \text{null}$ \newline
     \For{$j = 1$ \KwTo $n_{\text{models}}$}{
         $c_j \gets \text{unique}(\mathcal{Y})[j]$\hfill \tcp{Target class for OvR}
-        
         $\mathcal{Y}_{\text{binary}} \gets \begin{cases} 
             + & \text{if } y_i = c_j \\
             - & \text{otherwise}
-        \end{cases}$
-        
-        $w_c \gets \text{calculate\_class\_weights}(\mathcal{Y}_{\text{binary}}, \text{strat}_w)$
-        
-        $\text{model}_j \gets \text{fit\_linear\_SVM}(\mathbf{X}_{\text{scaled}}, \mathcal{Y}_{\text{binary}}, w_c)$
-        
-        \If{$|\mathcal{I}_L^j| = 0$ \textbf{or} $|\mathcal{I}_R^j| = 0$}{
-            \textbf{continue}
+        \end{cases}$ \newline
+        $w_c \gets \text{calculate\_class\_weights}(\mathcal{Y}_{\text{binary}}, \text{strat}_w, w_{\text{custom}})$
+        $\text{model}_j \gets \text{fit\_linear\_SVM}(\mathbf{X}_{\text{scaled}}, \mathcal{Y}_{\text{binary}}, w_c)$ \newline
+        \If{$\text{model}_j = \text{null}$}{
+            \textbf{continue}\hfill \tcp{SVM fitting failed}
         }
-        
-        $\mathbf{f}_j \gets \text{model}_j.\text{decision\_values}(\mathbf{X}_{\text{scaled}})$
-        
-        $\mathcal{I}_L^j \gets \{i : f_{j,i} > 0\}$, \quad $\mathcal{I}_R^j \gets \{i : f_{j,i} \le 0\}$
-        
+        $\mathbf{f}_j \gets \text{model}_j.\text{decision\_values}(\mathbf{X}_{\text{scaled}})$ \newline
+        $\mathcal{I}_L^j \gets \{i : f_{j,i} > 0\}$, \quad $\mathcal{I}_R^j \gets \{i : f_{j,i} \le 0\}$ \newline
         \If{$|\mathcal{I}_L^j| = 0$ \textbf{or} $|\mathcal{I}_R^j| = 0$}{
             \textbf{continue}\hfill \tcp{Skip degenerate split}
         }
-        
-        $I_L^j \gets I(\mathcal{Y}[\mathcal{I}_L^j], \text{measure}_I)$
-        
-        $I_R^j \gets I(\mathcal{Y}[\mathcal{I}_R^j], \text{measure}_I)$
-        
-        $I_j \gets \frac{|\mathcal{I}_L^j|}{n} \cdot I_L^j + \frac{|\mathcal{I}_R^j|}{n} \cdot I_R^j$
-        
-        $IG_j \gets I_{\text{parent}} - I_j$
-        
+        $I_L^j \gets I(\mathcal{Y}[\mathcal{I}_L^j], \text{measure}_I)$\newline
+        $I_R^j \gets I(\mathcal{Y}[\mathcal{I}_R^j], \text{measure}_I)$\newline
+        $I_j \gets \frac{|\mathcal{I}_L^j|}{n} \cdot I_L^j + \frac{|\mathcal{I}_R^j|}{n} \cdot I_R^j$\newline
+        $IG_j \gets I_{p} - I_j$
         \If{$IG_j < \tau_I$}{
             \textbf{continue}\hfill \tcp{Insufficient information gain}
         }
+        \If{$I_j < I_{\text{best}}$}{
+            $I_{\text{best}} \gets I_j$,\quad $\text{best\_model} \gets \text{model}_j$,\quad $\mathcal{I}_L \gets \mathcal{I}_L^j$,\quad $\mathcal{I}_R \gets \mathcal{I}_R^j$,\quad $c_{\text{split}} \gets c_j$
+        }
     }
-    
-    $b^* \gets \arg\min_{j} I_j$\hfill \tcp{Select best split}
-    
-    \If{$\text{model}_{b^*} = \text{null}$}{
+    \If{$\text{best\_model} = \text{null}$}{
         \Return $(\text{null}, \emptyset, \emptyset, \text{null})$
     }
-    
-    \Return $(\text{model}_{b^*}, \mathcal{I}_L^{b^*}, \mathcal{I}_R^{b^*})$
+    \Return $(\text{best\_model}, \mathcal{I}_L, \mathcal{I}_R, c_{\text{split}})$
 }
 \end{algorithm}
 
@@ -442,7 +436,7 @@ Features that have already been selected in earlier splits receive a reduced rel
 
 \begin{figure}[h]
 
-{\centering \subfloat[No Penalty\label{fig:wine-feature-penalty-1}]{\includegraphics[width=0.3\linewidth]{paper-svmodt_files/figure-latex/wine-feature-penalty-1} }\subfloat[Low (0.2)\label{fig:wine-feature-penalty-2}]{\includegraphics[width=0.3\linewidth]{paper-svmodt_files/figure-latex/wine-feature-penalty-2} }\subfloat[Medium (0.5)\label{fig:wine-feature-penalty-3}]{\includegraphics[width=0.3\linewidth]{paper-svmodt_files/figure-latex/wine-feature-penalty-3} }
+{\centering \subfloat[Low (0.2)\label{fig:wine-feature-penalty-1}]{\includegraphics[width=0.3\linewidth]{paper-svmodt_files/figure-latex/wine-feature-penalty-1} }\subfloat[Medium (0.5)\label{fig:wine-feature-penalty-2}]{\includegraphics[width=0.3\linewidth]{paper-svmodt_files/figure-latex/wine-feature-penalty-2} }\subfloat[High (0.8)\label{fig:wine-feature-penalty-3}]{\includegraphics[width=0.3\linewidth]{paper-svmodt_files/figure-latex/wine-feature-penalty-3} }
 
 }
 
@@ -629,83 +623,71 @@ Table \ref{tab:svmodt-class-weight-f1-score-table-latex} presents the macro-aver
 
 \subsubsection{Algorithm}\label{algorithm}
 
-Having outlined the principal components of SVMODT, we now present the complete training procedure. The preceding sections described each mechanism individually, including adaptive feature subsetting, feature selection strategies, pruning controls, feature penalisation, and class weighting. Algorithm \ref{alg:svmodt} integrates these components into a unified recursive tree-building framework.
+Having outlined the principal components of SVMODT, we now present the complete training procedure. The preceding sections described each mechanism individually, including adaptive feature subsetting, feature selection strategies, pruning controls, feature penalisation, and class weighting. \hyperref[alg:svmodt]{Algorithm~\ref{alg:svmodt}} integrates these components into a unified recursive tree-building framework.
+
+\setcounter{algocf}{2}
 
 \begin{algorithm}[H]
 \caption{SVMODT: SVM-based Oblique Decision Tree with Enhanced Splitting}
 \label{alg:svmodt}
-\KwIn{$\mathcal{D} = \{({x}_i, y_i)\}_{i=1}^{n}$: training dataset, $d$: current depth, $d_{\max}$: maximum depth, $n_{\min}$: minimum samples, $m_{\text{base}}$: base number of features, $\mathcal{C}$: set of all possible class labels, $\text{strat}_m$: feature selection strategy, $\text{strat}_w$: class weight strategy, $\text{method}_{\mathcal{F}}$: feature subset method, $\text{measure}_I$: impurity measure}
+\KwIn{$\mathcal{D} = \{({x}_i, y_i)\}_{i=1}^{n}$: training dataset, $d$: current depth, $d_{\max}$: maximum depth, $n_{\min}$: minimum samples, $m_{\text{base}}$: base number of features, $\mathcal{C}$: set of all possible class labels, $\text{strat}_m$: feature selection strategy, $\text{strat}_w$: class weight strategy, $w_{\text{custom}}$: optional custom class weights, $\text{method}_{\mathcal{F}}$: feature subset method, $\text{measure}_I$: impurity measure, $b_{\text{pen}}$: whether to penalize previously used features, $\lambda_{\text{pen}}$: feature penalty weight, $n_{\text{subsets}}$: number of random feature subsets evaluated, $\mathcal{F}_{\text{used}}$: features used by ancestor nodes, $\tau_I$: minimum information gain}
 \KwOut{$tree$: leaf node or data split $\mathcal{D}^{'+}$, $\mathcal{D}^{'-}$}
-
-
 \SetKwFunction{FMain}{SVMODT}
 \SetKwFunction{FBinary}{BinarySplit}
 \SetKwFunction{FMulti}{MulticlassSplit}
 \SetKwProg{Fn}{function}{:}{end function}
-
-\Fn{\FMain{$\mathcal{D}, d, d_{\max}, n_{\min}, m_{\text{base}}, \text{method}_{\mathcal{F}}, \text{measure}_I, \text{strat}_m, \text{strat}_w, \mathcal{F}_{\text{used}}, \lambda_{\text{pen}}, \tau_I, \mathcal{C}$}}{
-    $n \gets |\mathcal{D}|$
-    
+\Fn{\FMain{$\mathcal{D}, d, d_{\max}, n_{\min}, m_{\text{base}}, \text{method}_{\mathcal{F}}, \text{measure}_I, \text{strat}_m, \text{strat}_w, w_{\text{custom}}, \mathcal{F}_{\text{used}}, b_{\text{pen}}, \lambda_{\text{pen}}, n_{\text{subsets}}, \tau_I, \mathcal{C}$}}{
+    $n \gets |\mathcal{D}|$ \newline
     $\mathcal{Y} \gets \{y_i\}_{i=1}^{n}$\hfill \tcp{Extract labels}
-    
+    \If{$\text{any\_NA}(\mathcal{D})$}{
+        \Return $\text{create\_leaf\_node}(\text{mode}(\mathcal{Y}), n, \mathcal{C})$\hfill \tcp{Missing values present}
+    }
     \tcp{Stopping conditions}
     \If{$d > d_{\max}$ \textbf{or} $|\text{unique}(\mathcal{Y})| = 1$ \textbf{or} $n < n_{\min}$}{
         \Return $\text{create\_leaf\_node}(\text{mode}(\mathcal{Y}), n, \mathcal{C})$
     }
-    
     \tcp{Dynamic feature selection and scaling}
     $m_d \gets \text{calculate\_dynamic\_max\_features}(d, m_{\text{base}}, \text{strat}_m)$
-    
-    $\mathcal{F}_d \gets \text{select\_features\_with\_penalty}(\mathcal{D}, m_d, \text{method}_{\mathcal{F}}, \mathcal{F}_{\text{used}}, \lambda_{\text{pen}})$
-    
-    $\mathbf{X}_{\text{scaled}}, \text{scaler} \gets \text{scale\_node}(\mathcal{D}[\mathcal{F}_d])$
-    
-    $\mathcal{F}_d \gets \text{features}(\mathbf{X}_{\text{scaled}})$\hfill \tcp{Update to non-constant features}
-    
+    $\mathcal{F}_d \gets \text{select\_features\_with\_penalty}(\mathcal{D}, m_d, \text{method}_{\mathcal{F}}, b_{\text{pen}}, \lambda_{\text{pen}}, \mathcal{F}_{\text{used}}, n_{\text{subsets}})$
     \If{$|\mathcal{F}_d| = 0$}{
-        \Return $\text{create\_leaf\_node}(\text{mode}(\mathcal{Y_p}), n, \mathcal{C})$\hfill \tcp{No valid features}
+        \Return $\text{create\_leaf\_node}(\text{mode}(\mathcal{Y}), n, \mathcal{C})$\hfill \tcp{No usable features selected}
     }
-    
-    $k \gets |\text{unique}(\mathcal{Y_p})|$\hfill \tcp{Number of classes at node}
-    
-    $I_{\text{p}} \gets I(\mathcal{Y}, \text{measure}_I)$\hfill \tcp{Parent impurity}
-    
+    $\mathbf{X}_{\text{scaled}}, \text{scaler} \gets \text{scale\_node}(\mathcal{D}[\mathcal{F}_d])$ \newline
+    $\mathcal{F}_d \gets \text{features}(\mathbf{X}_{\text{scaled}})$\hfill \tcp{Update to non-constant features}
+    \If{$|\mathcal{F}_d| = 0$}{
+        \Return $\text{create\_leaf\_node}(\text{mode}(\mathcal{Y}), n, \mathcal{C})$\hfill \tcp{All remaining features constant}
+    }
+    $k \gets |\text{unique}(\mathcal{Y})|$\hfill \tcp{Number of classes at node}
     \tcp{Binary vs Multiclass handling}
     \eIf{$k = 2$}{
-        $(\text{best\_model}, \mathcal{I}_L, \mathcal{I}_R) \gets$ \FBinary{$\mathbf{X}_{\text{scaled}}, \mathcal{Y}, \text{strat}_w$} \tcp{Refer to Algorithm \ref{alg:binary-split}}   
+        $(\text{best\_model}, \mathcal{I}_L, \mathcal{I}_R) \gets$ \FBinary{$\mathbf{X}_{\text{scaled}}, \mathcal{Y}, \text{strat}_w, w_{\text{custom}}$} \tcp{Refer to Algorithm \ref{alg:binary-split}}   
     }{
-        $(\text{best\_model}, \mathcal{I}_L, \mathcal{I}_R, c_{\text{split}}) \gets$ \FMulti{$\mathbf{X}_{\text{scaled}}, \mathcal{Y}, \text{strat}_w, I_{\text{parent}}, \text{measure}_I, \tau_I, n$}
+        $I_{p} \gets I(\mathcal{Y}, \text{measure}_I)$\hfill \tcp{Parent impurity, needed only for the multiclass gain check}
+        $(\text{best\_model}, \mathcal{I}_L, \mathcal{I}_R, c_{\text{split}}) \gets$ \FMulti{$\mathbf{X}_{\text{scaled}}, \mathcal{Y}, \text{strat}_w, w_{\text{custom}}, I_{p}, \text{measure}_I, \tau_I, n$}
         \tcp{Refer to Algorithm \ref{alg:multiclass-split}}
     }
-    
     \If{$\text{best\_model} = \text{null}$ \textbf{or} $|\mathcal{I}_L| = 0$ \textbf{or} $|\mathcal{I}_R| = 0$}{
         \Return $\text{create\_leaf\_node}(\text{mode}(\mathcal{Y}), n, \mathcal{C})$
     }
-    
     \tcp{Handle small children}
     \If{$|\mathcal{I}_L| < n_{\min}$ \textbf{and} $|\mathcal{I}_R| < n_{\min}$}{
-        \Return $\text{create\_leaf\_node}(\text{mode}(\mathcal{Y_p}), n, \mathcal{C})$\hfill \tcp{Both children too small}
+        \Return $\text{create\_leaf\_node}(\text{mode}(\mathcal{Y}), n, \mathcal{C})$\hfill \tcp{Both children too small}
     }
-    
     \tcp{Update used features for penalty mechanism}
-    $\mathcal{F}_{\text{used}}' \gets \mathcal{F}_{\text{used}} \cup \mathcal{F}_d$
-    
+    $\mathcal{F}_{\text{used}}' \gets \begin{cases} \mathcal{F}_{\text{used}} \cup \mathcal{F}_d & \text{if } b_{\text{pen}} \\ \mathcal{F}_{\text{used}} & \text{otherwise} \end{cases}$
     \tcp{Create internal node}
-    $node \gets \text{create\_internal\_node}(\text{best\_model}, \mathcal{F}_d, \text{scaler}, d, n)$
-    
+    $node \gets \text{create\_internal\_node}(\text{best\_model}, \mathcal{F}_d, \text{scaler}, d, n, c_{\text{split}})$
     \tcp{Recursively build children}
     \eIf{$|\mathcal{I}_L| \geq n_{\min}$}{
         $node.\text{left} \gets \textsc{SVMODT}(\mathcal{D}[\mathcal{I}_L], d+1, d_{\max}, n_{\min}, m_{\text{base}}, \ldots, \mathcal{F}_{\text{used}}', \ldots, \mathcal{C})$
     }{
         $node.\text{left} \gets \text{create\_leaf\_node}(\text{mode}(\mathcal{Y}[\mathcal{I}_L]), |\mathcal{I}_L|, \mathcal{C})$
     }
-    
     \eIf{$|\mathcal{I}_R| \geq n_{\min}$}{
         $node.\text{right} \gets \textsc{SVMODT}(\mathcal{D}[\mathcal{I}_R], d+1, d_{\max}, n_{\min}, m_{\text{base}}, \ldots, \mathcal{F}_{\text{used}}', \ldots, \mathcal{C})$
     }{
         $node.\text{right} \gets \text{create\_leaf\_node}(\text{mode}(\mathcal{Y}[\mathcal{I}_R]), |\mathcal{I}_R|, \mathcal{C})$
     }
-    
     \Return $node$
 }
 \end{algorithm}
@@ -719,13 +701,14 @@ install.packages("svmodt")
 library(svmodt)
 \end{verbatim}
 
+SVMODT is designed to slot into a standard \CRANpkg{tidymodels} \citep{tidymodels2020} style analysis rather than requiring its own data pipeline. The training/test split below uses \texttt{rsample::initial\_split()} with stratification, and preprocessing uses ordinary dplyr/tidyr verbs. \texttt{svm\_split()} itself is not registered as a \CRANpkg{parsnip} \citep{parsnip2025} model engine, so it is called directly rather than through a tidymodels workflow object, but nothing about the interface i.e., a data frame in, a response column name, plain arguments for depth/features/weights should feel unfamiliar to users coming from that ecosystem. Wrapping \texttt{svm\_split()} as a parsnip engine is a natural direction for future work. Accuracy of SVMODT's internals is enforced by an accompanying \CRANpkg{testthat} suite shipped in the package's git repository. These tests run automatically on every change to the package and guard against silent regressions in the splitting logic described in \hyperref[alg:svmodt]{Algorithm~\ref{alg:svmodt}}.
+
 The core function, \texttt{svm\_split()}, fits an SVMODT model to a data frame. At minimum, the user supplies the training data and the name of the response column; all other arguments (maximum depth, minimum node size, feature selection strategy, class weighting, and feature penalisation) have defaults and can be adjusted as needed.
 
 \begin{verbatim}
 penguins_clean <- penguins |>
   select(-island, -sex, -year) |>
-  drop_na() |>
-  standard_scaler()
+  drop_na()
 
 set.seed(101)
 split <- initial_split(penguins_clean, prop = 0.8, strata = species)
@@ -742,7 +725,7 @@ fit <- svm_split(
 )
 \end{verbatim}
 
-The fitted object \texttt{fit} is a recursively structured tree: each internal node stores the fitted SVM defining its split, and each terminal node stores the assigned class label. Predictions on new data are obtained with the standard \texttt{predict()} generic, which recursively applies each node's decision rule until a leaf is reached:
+The fitted object \texttt{fit} is a recursively structured tree (an S3 object of class svmodt\_node): each internal node stores the fitted SVM defining its split, the feature subset and scaler used at that node, and pointers to its left/right children; each terminal node stores the assigned class label and class probabilities. Because this structure is just a nested list rather than an opaque object, the underlying SVM at any node can be pulled out directly; for example, \texttt{fit\$model} gives the root split's \texttt{e1071::svm\ fit}, and \texttt{fit\$left\$model} gives the fit at its left child. Predictions on new data are obtained with the standard predict() generic, which recursively applies each node's decision rule until a leaf is reached:
 
 \begin{verbatim}
 preds <- predict(fit, penguins_test)
@@ -753,7 +736,7 @@ mean(preds == penguins_test$species)
 #> [1] 0.9714286
 \end{verbatim}
 
-Additionally, \texttt{trace\_path()} maps the path traversed by a single row of data along the tree, reporting the sequence of node-level splits evaluated en route to the final predicted class ensuring that the sequence of splits leading to any individual prediction remains fully transparent and auditable.
+Additionally, \texttt{trace\_path()} maps the path traversed by a single row of data along the tree, reporting the sequence of node-level splits evaluated en route to the final predicted class, so that the reasoning behind any individual prediction remains transparent and verifiable. The function was originally written as an internal diagnostic to verify, node by node, that the correct branch was being taken during development, and was later exposed as part of the package's toolkit. Reporting the exact node sequence a sample follows through a tree is a well-established idea in the decision-tree literature \citep{molnar2025} more broadly it underlies, for instance, scikit-learn's \citep{scikit2011} \texttt{decision\_path()}.
 
 \begin{verbatim}
 trace_path(object = fit, sample_data = penguins_test, sample_idx = 2)
@@ -763,10 +746,10 @@ trace_path(object = fit, sample_data = penguins_test, sample_idx = 2)
 #> === Tracing Prediction Path ===
 #> Sample 2 :
 #>    species = 1 
-#>    bill_length_mm = -1.122961 
-#>    bill_depth_mm = 0.07547549 
-#>    flipper_length_mm = -1.489566 
-#>    body_mass_g = -0.6265811 
+#>    bill_length_mm = 37.8 
+#>    bill_depth_mm = 17.3 
+#>    flipper_length_mm = 180 
+#>    body_mass_g = 3700 
 #> 
 #>  [Node 1 ] features = bill_length_mm,bill_depth_mm,flipper_length_mm,body_mass_g 
 #>    SVM decision value: 2.7801 
@@ -780,10 +763,10 @@ trace_path(object = fit, sample_data = penguins_test, sample_idx = 2)
 #> Final prediction: Adelie
 \end{verbatim}
 
-Finally, \texttt{plot} visualises the resulting decision boundaries over any two features of interest, overlaying the training observations (see Figure \ref{fig:workflow-plot}):
+Finally, \texttt{plot} visualises the resulting decision boundaries over any two features of interest, overlaying the training observations (see Figure \ref{fig:workflow-plot}) By default \texttt{(plot.type\ =\ "surface")}, if features is not supplied, the two features actually selected for the split at the root node are used which, depending on feature\_method, need not be the first two columns of the data frame; passing features explicitly overrides this. For plot.type = ``boundary'', each per-node panel instead uses that node's own first two selected features and does not accept a features argument at all, since a different node may split on a different feature subset.
 
 \begin{verbatim}
-plot(fit, data = penguins_train, response = "species")
+plot(fit, data = penguins_train, response = "species", plot.type = "surface")
 \end{verbatim}
 
 \begin{figure}
@@ -823,7 +806,7 @@ Both SVMODT variants generally outperform conventional single-tree CART models o
 
 \subsection{Summary}\label{summary}
 
-Overall, the results demonstrate that SVMODT achieves competitive predictive accuracy while constraining splits to linear hyperplanes. It consistently outperforms conventional single decision trees, approaches the performance of more complex SVM-tree hybrids such as STree, and remains competitive with ensemble oblique forests on several datasets, all while preserving a transparent linear-split tree structure. SVMODT* demonstrates competitive predictive performance across the benchmark datasets, achieving the highest accuracy on several problems despite relying solely on linear node-wise hyperplanes. Hyperparameter optimisation yields modest but meaningful improvements on selected datasets, although the default configuration already serves as a strong and robust baseline, particularly for smaller or lower-dimensional problems where extensive tuning may overfit.
+Overall, the results demonstrate that SVMODT achieves competitive predictive accuracy while constraining splits to linear hyperplanes. It generally outperforms conventional single decision trees, approaches the performance of more complex SVM-tree hybrids such as STree, and remains competitive with ensemble oblique forests on several datasets, all while preserving a transparent linear-split tree structure. SVMODT* demonstrates competitive predictive performance across the benchmark datasets, achieving the highest accuracy on several problems despite relying solely on linear node-wise hyperplanes. Hyperparameter optimisation yields modest but meaningful improvements on selected datasets, although the default configuration already serves as a strong and robust baseline, particularly for smaller or lower-dimensional problems where extensive tuning may overfit.
 
 The feature penalisation mechanism, while producing modest improvements on average, demonstrates a clear structural effect: increasing \(\lambda_{\text{pen}}\) redistributes feature usage across nodes, promoting diversity in the learned decision boundaries. This behaviour mirrors the role of the \texttt{mtry} parameter in random forests, offering a single-tree analogue of the subspace-sampling heuristic that underpins ensemble diversity \citep{breiman1984}. The adaptive maximum-feature strategies provide complementary control: the constant strategy delivers predictable computational cost, the decreasing strategy progressively reduces the number of candidate predictors available at deeper nodes, and the random strategy introduces stochasticity that can reduce overfitting on smaller datasets. The benchmark results also reveal a consistent pattern across pruning parameters. Moderate values of \(n_{\min}\), \(d_{\max}\), and \(\tau_I\) reliably improve or maintain out-of-sample accuracy relative to their extremes, and their effects are largely orthogonal: minimum node size governs local sample adequacy, maximum depth constrains global tree growth, and the impurity threshold controls split quality. Practitioners can therefore treat them as independent controls, tuning each in turn under a standard cross-validation protocol. Overall, the results suggest that oblique decision trees combining adaptive feature selection, feature diversity mechanisms, and controlled pruning are especially effective for multiclass and high-dimensional classification tasks.
 
@@ -889,13 +872,13 @@ Dermatology & 366 & 34 & 6 & 0.905 ± 0.025 & 0.968 ± 0.006 & 0.972 ± 0.006 & 
 
 \section{Conclusion}\label{conclusion}
 
-Across nine benchmark datasets, \textbf{SVMODT} with tuned hyperparameters (SVMODT*) consistently outperformed conventional axis-aligned CART and remained competitive with the more flexible STree* implementation despite relying exclusively on linear node-wise hyperplanes. The untuned default configuration served as a robust baseline throughout, indicating that the proposed extensions deliver structural benefits independent of careful hyperparameter search.
+Across nine benchmark datasets, \textbf{SVMODT} with tuned hyperparameters (SVMODT*) outperformed conventional axis-aligned CART and remained competitive with the more flexible STree* implementation despite relying exclusively on linear node-wise hyperplanes. The untuned default configuration served as a robust baseline throughout, indicating that the proposed extensions deliver structural benefits independent of careful hyperparameter search.
 
 This paper makes two concrete contributions. First, \textbf{STreeR} provides the first fully native R implementation of the \textbf{STree} algorithm, reconstructed without Python dependencies and validated against the original implementation across the full benchmark suite. Second, \textbf{SVMODT} extends STree through five mechanisms: adaptive feature subsetting, embedded feature selection via mutual information or correlation ranking, a feature penalisation scheme that discourages repeated predictor reuse, node-specific class weighting, and a three-parameter pruning framework, each of which can be tuned independently under standard cross-validation.
 
 Three limitations bound the current work. Hyperparameter optimisation is computationally demanding because tree construction requires solving node-level SVM problems across many candidate configurations, a cost that grows with dataset size. The restriction to linear kernels prioritises interpretability but may limit performance when class boundaries are strongly nonlinear; the 6-point accuracy gap on Ionosphere relative to STree*, which uses an RBF kernel on that dataset, is consistent with this limitation. The evaluation is also restricted to moderate-sized tabular datasets; behaviour on large-scale, sparse, or ultra-high-dimensional problems remains untested.
 
-These limitations motivate several directions for future development. A natural extension is an ensemble variant of SVMODT analogous to Oblique Decision Tree Ensemble (ODTE) \citep{montanana2025}, incorporating the feature selection, penalisation, and class-weighting mechanisms introduced here. Such an approach could leverage bagging or boosting to reduce prediction variance while retaining interpretable node-level decision rules and feature importance summaries. Additional developments include support for nonlinear kernels, integration with scalable optimisation routines, parallelised model fitting, and extensions to regression settings. The package is available on \href{https://github.com/AneeshAgarwala/project-svodt}{Github} and under active development.
+These limitations motivate several directions for future development. A natural extension is an ensemble variant of SVMODT analogous to Oblique Decision Tree Ensemble (ODTE) \citep{montanana2025}, incorporating the feature selection, penalisation, and class-weighting mechanisms introduced here. Such an approach could leverage bagging or boosting to reduce prediction variance while retaining interpretable node-level decision rules and feature importance summaries. Additional developments include support for nonlinear kernels, integration with scalable optimisation routines, parallelised model fitting, and extensions to regression settings. The package is available on \href{https://github.com/AneeshAgarwala/svmodt}{Github} and under active development.
 
 \section{Acknowledgements}\label{acknowledgements}
 
@@ -909,51 +892,43 @@ The authors would like to thank Professor \textbf{Natalia Da Silva} and Professo
 
 The following section describes the STree algorithm proposed by \citet{Montanana2021}.
 
+\setcounter{algocf}{0}
+
 \begin{algorithm}[H]
 \caption{STree (Multi-class SVM-based oblique decision tree)}
 \label{alg:stree}
 \KwIn{$\mathcal{D}' = \{({x}_i, y_i)\}_{i=1}^{l'}$: Data}
 \KwOut{$tree$: the root node of an SVM-based oblique decision tree}
-
 \SetKwFunction{FMain}{STree}
 \SetKwProg{Fn}{function}{:}{end function}
-
 \Fn{\FMain{$\mathcal{D}'$}}{
     \If{$stopping\_condition(\{y_i\}_{i=1}^{t})$}{
         \Return $create\_leaf\_node(mode(\{y_i\}_{i=1}^{t}))$\hfill \tcp{Leaf node}
     }
-    
     $k' \leftarrow num\_different\_labels(\{y_i\}_{i=1}^{t})$\newline
     $r \leftarrow \frac{k'(k'-1)}{2} $\newline
     $\mathcal{Y}' \leftarrow \{y'_1, \ldots, y'_{k'}\}$\hfill \tcp{set of labels}
     $I_{all} \leftarrow I(\{y_i\}_{i=1}^{t})$\hfill \tcp{$I(\cdot)$ is an information theory measure}
-    
     \eIf{(\textup{OvO})}{
         $n_{models} \leftarrow r$\newline
     }{
         $n_{models} \leftarrow k'$\hfill \tcp{OvR}
     }
-    
     \For{$j = 1$ \KwTo $n_{models}$}{
         \If{$(j = k' = 2)$}{
             \textbf{break}\hfill \tcp{Two labels, one SVM is enough}
         }
-        
         \eIf{(\textup{OvO})}{
             Let $c_a$ and $c_b$ the pair of labels corresponding to index $j$\newline
             $models[j] \leftarrow \text{SVM}\bigl( \mathcal{D}'^{\downarrow c_a} \cup \mathcal{D}'^{\downarrow c_b} \bigr)$\newline
         }{
-            
             $models[j] \leftarrow \text{SVM}\bigl({\mathcal{D}'}\bigr)$ using binary class $y'_j$ (+) vs rest (--)\hfill \tcp{OvR}
         }
     }
-    
     $\mathcal{D}^{'+}, \mathcal{D}^{'-} \leftarrow models[j](\overrightarrow{x}_{j}) \quad \forall \bigl(\overrightarrow{x}\bigr) \in \mathcal{D}'$\newline
     $I_j \leftarrow \frac{|\mathcal{D}^{'+}|}{|\mathcal{D}'|} I(\{y_i\}_{i=1}^{|\mathcal{D}^{'+}|}) + \frac{|\mathcal{D}^{'-}|}{|\mathcal{D}'|} I(\{y_i\}_{i=1}^{|\mathcal{D}^{'-}|})$\newline
     $IG_j \leftarrow I_{all} - I_j$\newline
-    
     $b^* = \arg\max_{j=1,\ldots,n_{models}} IG_j$\newline
-    
     \eIf{$IG_{b^*} > 0$}{
         $node \leftarrow create\_node(models[b^*])$\newline
         $node.left \leftarrow STree(\mathcal{D}^{'+})$\newline
@@ -961,7 +936,6 @@ The following section describes the STree algorithm proposed by \citet{Montanana
     }{
         \Return $create\_leaf\_node(model(\{y_i\}_{i=1}^{t}))$\hfill \tcp{No split gain}
     }
-    
     \Return $node$\newline
 }
 \end{algorithm}
@@ -974,10 +948,10 @@ Table \ref{tab:table-best-param-grid-latex} presents the hyperparameters selecte
 \centering
 \caption{\label{tab:table-best-param-grid-latex}Hyperparameters Selected through the Grid Search Procedure.}
 \centering
-\fontsize{4}{6}\selectfont
+\fontsize{8}{10}\selectfont
 \begin{tabular}[t]{l|r|l|l|l|l|r|r}
 \hline
-Dataset & Max Depth & Feature Selection Method & Class Weight Strategy & Max Feature Strategy & Penalize Used Features & Feature Penalty Weight & Impurity Decrease\\
+Dataset & $d_{\max}$ & $\text{method}_{\mathcal{F}}$ & $\text{strat}_w$ & $\text{strat}_m$ & $b_{\text{pen}}$ & $\lambda_{\text{pen}}$ & $\tau_I$\\
 \hline
 wdbc & 10 & mutual & none & random & FALSE & 0.3 & 0.100\\
 \hline
@@ -999,6 +973,50 @@ dermatology & 10 & cor & none & decrease & FALSE & 0.3 & 0.001\\
 \hline
 \end{tabular}
 \end{table}
+
+\subsection{Typical Workflow: STreeR}\label{typical-workflow-streer}
+
+For comparison against SVMODT, we also implemented the classical, one-vs-rest-only STree \citep{stree2021} algorithm (\hyperref[alg:streer]{Algorithm~\ref{alg:streer}}) as a standalone set of R functions rather than as part of the svmodt package. Unlike \texttt{svm\_split()}, this reference implementation performs no dynamic feature selection, class weighting, or feature penalisation instead, at each node it considers all available features and fits a single SVM per candidate class, scaling internally on a per-fit basis. We again illustrate the workflow on the Palmer Penguins dataset, using the same train/test split as the main SVMODT example so the two algorithms are directly comparable.
+
+\begin{verbatim}
+penguins_clean <- penguins |>
+  select(-island, -sex, -year) |>
+  drop_na()
+
+set.seed(101)
+split <- initial_split(penguins_clean, prop = 0.8, strata = species)
+penguins_train <- training(split)
+penguins_test <- testing(split)
+
+# No pre-scaling is required here: stree_fit_binary_svm() scales each
+# candidate SVM's features internally, unlike svmodt's node-level scaler.
+stree_fit <- stree_split(
+  data = penguins_train,
+  response = "species",
+  max_depth = 4,
+  min_samples = 5,
+  kernel = "linear",
+  impurity_measure = "entropy",
+  tie_break_method = "first"
+)
+\end{verbatim}
+
+\texttt{stree\_split()} returns a nested list with the same general recursive shape as an SVMODT tree (is\_leaf, model, left, right for internal nodes; prediction, class\_prob for leaves), but is a plain list rather than an S3-classed object, so it is inspected with the package's own \texttt{print\_stree()} rather than a \texttt{print()} method:
+
+\begin{verbatim}
+print_stree(stree_fit, show_probs = TRUE)
+\end{verbatim}
+
+Predictions are obtained with \texttt{stree\_predict()}, which mirrors \texttt{predict.svmodt\_node()\textquotesingle{}s\ return\_probs} argument:
+
+\begin{verbatim}
+stree_preds <- stree_predict(stree_fit, penguins_test)
+mean(stree_preds == penguins_test$species)
+
+# With class probabilities
+stree_probs <- stree_predict(stree_fit, penguins_test, return_probs = TRUE)
+head(stree_probs$probabilities)
+\end{verbatim}
 
 \newpage
 
